@@ -1,4 +1,4 @@
-/* Version : Lot C – 07/12/2026 */
+/* Version : Lot D – 07/12/2026 */
 
 * {
   box-sizing: border-box;
@@ -103,7 +103,8 @@ body {
 
 #positionMesure,
 #indicateurChargement,
-#etatSon {
+#etatSon,
+#messageBibliotheque {
   flex: 0 0 auto;
   color: #555555;
   font-size: 0.9rem;
@@ -111,7 +112,8 @@ body {
 }
 
 #indicateurChargement,
-#etatSon {
+#etatSon,
+#messageBibliotheque {
   font-style: italic;
 }
 
@@ -240,4 +242,116 @@ body {
 /* Curseur de temps : trait foncé de 3 px, bien visible au-dessus de la partition */
 .at-cursor-beat {
   background: #1a237e !important;
+}
+
+/* Écran Bibliothèque : recouvre la zone de partition */
+#ecranBibliotheque {
+  position: absolute;
+  inset: 0;
+  z-index: 1500;
+  overflow: auto;
+  padding: 12px;
+  background: #ffffff;
+}
+
+#ecranBibliotheque[hidden] {
+  display: none;
+}
+
+.enteteBibliotheque {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.enteteBibliotheque h1 {
+  margin: 0;
+  font-size: 1.3rem;
+}
+
+#bibliothequeVide {
+  margin: 24px 0;
+  text-align: center;
+  color: #555555;
+  font-size: 1.05rem;
+}
+
+#listeMorceaux {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.morceau {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+#ecranBibliotheque button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 12px;
+  font: inherit;
+  font-weight: 600;
+  color: #ffffff;
+  background: #0a63c9;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+#ecranBibliotheque button:active {
+  background: #084f9f;
+}
+
+#ecranBibliotheque .ouvrirMorceau {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 56px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  text-align: left;
+  color: #1c1c1e;
+  background: #f2f2f7;
+}
+
+#ecranBibliotheque .ouvrirMorceau:active {
+  background: #e0e0e8;
+}
+
+.ouvrirMorceau .titreMorceauListe,
+.ouvrirMorceau .artisteMorceauListe {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ouvrirMorceau .artisteMorceauListe {
+  font-size: 0.9rem;
+  font-weight: 400;
+  color: #555555;
+}
+
+#ecranBibliotheque .supprimerMorceau,
+#ecranBibliotheque .refuserSuppression {
+  background: #6b7280;
+}
+
+#ecranBibliotheque .confirmerSuppression {
+  background: #c62828;
+}
+
+.questionSuppression {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  font-weight: 600;
 }

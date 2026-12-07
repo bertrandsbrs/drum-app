@@ -13,7 +13,7 @@
 <body>
   <header id="barreOutils">
     <div class="ligneOutils">
-      <button id="boutonOuvrir" type="button">Ouvrir</button>
+      <button id="boutonOuvrir" type="button">Importer</button>
       <button id="boutonLecture" type="button" aria-label="Lecture / pause" disabled><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path id="iconeLecture" d="M8 5v14l11-7z"/></svg></button>
       <button id="boutonStop" type="button" aria-label="Retour au début" disabled><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M6 6h12v12H6z"/></svg></button>
       <button id="boutonMetronome" type="button" aria-label="Métronome" aria-pressed="false">🔔</button>
@@ -25,6 +25,7 @@
         <button id="boutonZoomPlus" type="button" aria-label="Agrandir le zoom">+</button>
       </span>
       <button id="boutonModeAffichage" type="button">Page</button>
+      <button id="boutonBibliotheque" type="button">Bibliothèque</button>
       <input id="champFichier" type="file" accept=".gp,.gp3,.gp4,.gp5,.gpx,.musicxml,.xml,.mxl" hidden>
     </div>
     <div class="ligneInfos">
@@ -32,12 +33,22 @@
       <span id="positionMesure" hidden></span>
       <span id="indicateurChargement" hidden>Chargement…</span>
       <span id="etatSon" hidden></span>
+      <span id="messageBibliotheque" hidden></span>
     </div>
   </header>
 
   <main id="conteneur">
     <div id="zonePartition"><div id="partition"></div></div>
     <p id="messageAccueil">Ouvre une partition pour commencer</p>
+
+    <section id="ecranBibliotheque" aria-label="Bibliothèque des morceaux">
+      <div class="enteteBibliotheque">
+        <h1>Bibliothèque</h1>
+        <button id="boutonFermerBibliotheque" type="button" hidden>Retour à la partition</button>
+      </div>
+      <p id="bibliothequeVide" hidden>Aucun morceau pour l'instant. Touche « Importer » pour ajouter une partition.</p>
+      <ul id="listeMorceaux"></ul>
+    </section>
 
     <section id="panneauMetronome" class="panneau" hidden>
       <label for="volumeMetronome">Volume du clic : <span id="valeurVolumeMetronome">80 %</span></label>
@@ -55,6 +66,7 @@
   </main>
 
   <script src="lib/alphatab/alphaTab.min.js"></script>
+  <script src="bibliotheque.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

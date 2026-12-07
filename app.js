@@ -115,6 +115,7 @@ function surMorceauCharge(score) {
   } else {
     afficherTitre(titre || nomFichierCourant);
   }
+  mettreAJourFicheCourante(titre || nomSansExtension(nomFichierCourant), artiste);
 
   const pisteBatterie = trouverPisteBatterie(score);
   pisteBatterieCourante = pisteBatterie;
@@ -146,6 +147,7 @@ function surAffichageTermine() {
 }
 
 function surErreur() {
+  annulerImportCourant();
   batterieAffichee = false;
   lecteurPret = false;
   majBoutonsLecture();
@@ -578,13 +580,30 @@ function initialiserCommandes() {
 
 // ---------- Ouverture d'un fichier ----------
 
+// « Importer » : enregistre le fichier dans la bibliothèque, puis l'ouvre
 async function ouvrirFichierChoisi(fichier) {
+  let contenu = null;
+  idMorceauCourant = null;
+  idImportEnCours = null;
   try {
-    const contenu = await fichier.arrayBuffer();
+    const morceau = await ajouterMorceau(fichier);
+    idMorceauCourant = morceau.id;
+    idImportEnCours = morceau.id;
+    contenu = morceau.fichier;
+  } catch (erreur) {
+    afficherMessageBibliotheque('Morceau non enregistré dans la bibliothèque');
+  }
+  try {
+    if (!contenu) {
+      contenu = await fichier.arrayBuffer();
+    }
+    masquerBibliotheque();
     chargerMorceau(contenu, fichier.name);
   } catch (erreur) {
+    masquerBibliotheque();
     surErreur();
   }
+  rafraichirBibliotheque();
 }
 
 function initialiserOuverture() {
@@ -599,6 +618,177 @@ function initialiserOuverture() {
     }
     champ.value = ''; // permet de rouvrir le même fichier
   });
+}
+
+// ---------- Bibliothèque des morceaux ----------
+
+let idMorceauCourant = null; // morceau de la bibliothèque actuellement ouvert
+let idImportEnCours = null; // morceau qu'on vient d'importer et qui n'est pas encore chargé
+let idEnConfirmation = null; // morceau dont on demande la confirmation de suppression
+let minuteurMessageBibliotheque = null;
+
+function afficherMessageBibliotheque(texte) {
+  const message = document.getElementById('messageBibliotheque');
+  message.textContent = texte;
+  message.hidden = false;
+  clearTimeout(minuteurMessageBibliotheque);
+  minuteurMessageBibliotheque = setTimeout(() => {
+    message.hidden = true;
+  }, 5000);
+}
+
+function bibliothequeVisible() {
+  return !document.getElementById('ecranBibliotheque').hidden;
+}
+
+function afficherBibliotheque() {
+  fermerPanneaux();
+  try {
+    arreterLecture();
+  } catch (erreur) {
+    // rien à arrêter
+  }
+  idEnConfirmation = null;
+  document.getElementById('boutonFermerBibliotheque').hidden = !batterieAffichee;
+  document.getElementById('ecranBibliotheque').hidden = false;
+  rafraichirBibliotheque();
+}
+
+function masquerBibliotheque() {
+  document.getElementById('ecranBibliotheque').hidden = true;
+}
+
+// Dessine la liste des morceaux (titre + artiste, toucher = ouvrir, corbeille = supprimer)
+async function rafraichirBibliotheque() {
+  let morceaux = [];
+  try {
+    morceaux = await listerMorceaux();
+  } catch (erreur) {
+    afficherMessageBibliotheque('Bibliothèque indisponible sur ce navigateur');
+  }
+  const liste = document.getElementById('listeMorceaux');
+  liste.textContent = '';
+  document.getElementById('bibliothequeVide').hidden = morceaux.length > 0;
+
+  morceaux.forEach((morceau) => {
+    const ligne = document.createElement('li');
+    ligne.className = 'morceau';
+    ligne.dataset.id = morceau.id;
+    if (morceau.id === idEnConfirmation) {
+      const question = document.createElement('span');
+      question.className = 'questionSuppression';
+      question.textContent = 'Supprimer « ' + morceau.titre + ' » ?';
+      const oui = document.createElement('button');
+      oui.type = 'button';
+      oui.className = 'confirmerSuppression';
+      oui.textContent = 'Supprimer';
+      oui.addEventListener('click', () => supprimerMorceauConfirme(morceau.id));
+      const non = document.createElement('button');
+      non.type = 'button';
+      non.className = 'refuserSuppression';
+      non.textContent = 'Annuler';
+      non.addEventListener('click', () => {
+        idEnConfirmation = null;
+        rafraichirBibliotheque();
+      });
+      ligne.append(question, oui, non);
+    } else {
+      const ouvrir = document.createElement('button');
+      ouvrir.type = 'button';
+      ouvrir.className = 'ouvrirMorceau';
+      const titre = document.createElement('span');
+      titre.className = 'titreMorceauListe';
+      titre.textContent = morceau.titre;
+      ouvrir.append(titre);
+      if (morceau.artiste) {
+        const artiste = document.createElement('span');
+        artiste.className = 'artisteMorceauListe';
+        artiste.textContent = morceau.artiste;
+        ouvrir.append(artiste);
+      }
+      ouvrir.addEventListener('click', () => ouvrirMorceauBibliotheque(morceau.id));
+      const supprimer = document.createElement('button');
+      supprimer.type = 'button';
+      supprimer.className = 'supprimerMorceau';
+      supprimer.setAttribute('aria-label', 'Supprimer ' + morceau.titre);
+      supprimer.textContent = '🗑';
+      supprimer.addEventListener('click', () => {
+        idEnConfirmation = morceau.id;
+        rafraichirBibliotheque();
+      });
+      ligne.append(ouvrir, supprimer);
+    }
+    liste.append(ligne);
+  });
+}
+
+async function ouvrirMorceauBibliotheque(id) {
+  try {
+    const morceau = await lireMorceau(id);
+    if (!morceau) {
+      await rafraichirBibliotheque();
+      return;
+    }
+    idMorceauCourant = id;
+    idImportEnCours = null;
+    masquerBibliotheque();
+    chargerMorceau(morceau.fichier, morceau.nomFichier);
+  } catch (erreur) {
+    afficherMessageBibliotheque('Impossible de lire ce morceau');
+  }
+}
+
+async function supprimerMorceauConfirme(id) {
+  idEnConfirmation = null;
+  try {
+    await supprimerMorceau(id);
+    if (idMorceauCourant === id) {
+      idMorceauCourant = null;
+    }
+  } catch (erreur) {
+    afficherMessageBibliotheque('Suppression impossible');
+  }
+  rafraichirBibliotheque();
+}
+
+// Après chargement : titre et artiste lus dans la partition sont reportés dans la fiche
+function mettreAJourFicheCourante(titre, artiste) {
+  idImportEnCours = null;
+  if (!idMorceauCourant) {
+    return;
+  }
+  mettreAJourMorceau(idMorceauCourant, titre, artiste)
+    .then(rafraichirBibliotheque)
+    .catch(() => {});
+}
+
+// Fichier illisible juste après un import : on ne le garde pas dans la bibliothèque
+function annulerImportCourant() {
+  if (!idImportEnCours) {
+    return;
+  }
+  const id = idImportEnCours;
+  idImportEnCours = null;
+  if (idMorceauCourant === id) {
+    idMorceauCourant = null;
+  }
+  supprimerMorceau(id).then(rafraichirBibliotheque).catch(() => {});
+}
+
+function initialiserBibliotheque() {
+  // Stockage persistant : évite que le navigateur efface les morceaux
+  if (navigator.storage && navigator.storage.persist) {
+    navigator.storage.persist().catch(() => {});
+  }
+  document.getElementById('boutonBibliotheque').addEventListener('click', () => {
+    if (bibliothequeVisible() && batterieAffichee) {
+      masquerBibliotheque();
+    } else {
+      afficherBibliotheque();
+    }
+  });
+  document.getElementById('boutonFermerBibliotheque').addEventListener('click', masquerBibliotheque);
+  afficherBibliotheque(); // écran de départ
 }
 
 // ---------- Hors connexion (service worker) ----------
@@ -667,3 +857,4 @@ enregistrerServiceWorker();
 initialiserLecteur();
 initialiserOuverture();
 initialiserCommandes();
+initialiserBibliotheque();
