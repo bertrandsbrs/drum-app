@@ -1,4 +1,4 @@
-// Version : Lot D – 07/12/2026
+// Version : Lot E – 07/12/2026
 
 let api = null;
 let nomFichierCourant = '';
@@ -8,6 +8,7 @@ let pisteBatterieCourante = null;
 let nombreMesures = 0;
 let zoomActuel = 100; // en pourcentage (50 à 300)
 let modeAffichageActuel = 'page'; // 'page' (vertical) ou 'horizontal'
+let lectureEnCours = false; // vrai pendant la lecture (pas en pause ni à l'arrêt)
 
 // ---------- Messages et indicateur ----------
 
@@ -37,7 +38,7 @@ function afficherTitre(texte) {
 // ---------- Réglages mémorisés (localStorage) ----------
 
 const CLE_REGLAGES = 'drumapp.reglages';
-const REGLAGES_PAR_DEFAUT = { zoom: 100, modeAffichage: 'page', volumeMetronome: 80, metronomeActif: false };
+const REGLAGES_PAR_DEFAUT = { zoom: 100, modeAffichage: 'page', volumeMetronome: 80, metronomeActif: false, decalageCompteMs: 0 };
 
 // Renvoie l'objet des réglages (valeurs par défaut si rien n'est enregistré)
 function lireReglages() {
@@ -94,6 +95,7 @@ function initialiserLecteur() {
   api.playerReady.on(surLecteurPret);
   api.playerStateChanged.on(surEtatLecteur);
   api.playerPositionChanged.on(surPositionChangee);
+  api.playerPositionChanged.on(suivreDepartCompte);
 }
 
 // Renvoie la première piste dont la portée est percussion, sinon null
@@ -163,6 +165,8 @@ function chargerMorceau(arrayBuffer, nomFichier) {
   nomFichierCourant = nomFichier;
   batterieAffichee = false;
   lecteurPret = false;
+  annulerCompteEnCours();
+  retablirTempoOrigine();
   try {
     api.stop();
   } catch (erreur) {
@@ -185,6 +189,10 @@ function majBoutonsLecture() {
   const actif = lecteurPret && batterieAffichee;
   document.getElementById('boutonLecture').disabled = !actif;
   document.getElementById('boutonStop').disabled = !actif;
+  document.getElementById('boutonCompte').disabled = !actif;
+  if (!actif) {
+    annulerCompteEnCours();
+  }
   document.getElementById('boutonMixage').disabled = !batterieAffichee;
   if (!batterieAffichee) {
     fermerPanneaux();
@@ -213,9 +221,16 @@ const ICONE_PAUSE = 'M6 5h4v14H6zM14 5h4v14h-4z';
 
 function surEtatLecteur(evenement) {
   const enLecture = evenement.state === alphaTab.synth.PlayerState.Playing;
+  lectureEnCours = enLecture;
   document.getElementById('iconeLecture').setAttribute('d', enLecture ? ICONE_PAUSE : ICONE_LECTURE);
   if (evenement.stopped) {
     afficherPositionMesure(1);
+    if (tempoCompteActif) {
+      vitesseAReinitialiser = true; // tempo compté gardé jusqu'au prochain lancement normal
+    }
+  }
+  if (!enLecture) {
+    mesureDepart = null;
   }
 }
 
@@ -242,11 +257,305 @@ function masquerPositionMesure() {
 }
 
 function lectureOuPause() {
+  annulerCompteEnCours();
+  // Lancement normal après un Stop : on revient au tempo du fichier
+  if (vitesseAReinitialiser && !lectureEnCours) {
+    retablirTempoOrigine();
+  }
   api.playPause();
 }
 
 function arreterLecture() {
+  annulerCompteEnCours();
   api.stop();
+  // Après un départ au compte, Stop ramène à la mesure de départ
+  if (tempoCompteActif && api.score && api.score.masterBars[mesureDepartCompte]) {
+    vitesseAReinitialiser = true;
+    api.tickPosition = api.score.masterBars[mesureDepartCompte].start;
+  }
+}
+
+// ---------- Départ au compte des baguettes ----------
+
+const DELAI_DEMARRAGE_DEFAUT_MS = 30; // estimation avant la première mesure (affinée à chaque départ)
+const TICKS_PAR_NOIRE = 960; // résolution d'alphaTab
+
+let ecouteCompteActive = false; // vrai pendant l'écoute du micro
+let lancementCompte = null; // départ programmé : { minuteur, annule }
+let mesureDepartCompte = 0; // index de la mesure de départ (0 = mesure 1)
+let tempoCompteActif = false; // vrai : la vitesse de lecture est imposée par le compte
+let vitesseAReinitialiser = false; // vrai : le prochain appui sur Lecture revient au tempo du fichier
+let delaiDemarrageMs = DELAI_DEMARRAGE_DEFAUT_MS; // délai mesuré entre play() et le premier son traité
+let delaiDemarrageMesure = false;
+let mesureDepart = null; // mesure en cours du vrai départ (voir suivreDepartCompte)
+
+// Contexte audio d'alphaTab (null s'il n'existe pas encore)
+function contexteSonLecteur() {
+  try {
+    return (api.player && api.player.output && api.player.output.context) || null;
+  } catch (erreur) {
+    return null;
+  }
+}
+
+// Réveille le son d'alphaTab pendant l'appui (évite d'attendre ce réveil au moment du départ)
+function activerSonLecteur() {
+  try {
+    api.player.output.activate();
+  } catch (erreur) {
+    // le son se réveillera au lancement
+  }
+}
+
+// Retard entre le son calculé et le son entendu (latence de base + latence de sortie)
+function latenceSortieMs() {
+  const contexte = contexteSonLecteur();
+  if (!contexte) {
+    return 0;
+  }
+  const base = typeof contexte.baseLatency === 'number' ? contexte.baseLatency : 0;
+  const sortie = typeof contexte.outputLatency === 'number' ? contexte.outputLatency : 0;
+  return (base + sortie) * 1000;
+}
+
+// Estimation grossière du retard du micro (affinée au Lot F par le calibrage)
+function estimerLatenceEntreeMs() {
+  const contexte = contexteSonLecteur();
+  const tampon = contexte && typeof contexte.baseLatency === 'number' ? contexte.baseLatency * 1000 : 10;
+  return Math.min(60, Math.max(5, tampon + 10));
+}
+
+function indexMesureALaPosition(tick) {
+  const mesures = api.score ? api.score.masterBars : [];
+  for (let i = 0; i < mesures.length; i++) {
+    if (tick >= mesures[i].start && tick < mesures[i].start + mesures[i].calculateDuration()) {
+      return i;
+    }
+  }
+  return 0;
+}
+
+// Tempo du fichier (noires par minute) au début de la mesure `index`, changements de tempo précédents compris
+function tempoALaMesure(score, index) {
+  let tempo = score.tempo;
+  const mesures = score.masterBars;
+  for (let i = 0; i <= index && i < mesures.length; i++) {
+    const automatisations = mesures[i].tempoAutomations || [];
+    automatisations.forEach((automatisation) => {
+      if (i < index || automatisation.ratioPosition <= 0) {
+        tempo = automatisation.value;
+      }
+    });
+  }
+  return tempo > 0 ? tempo : 120;
+}
+
+// Lance `action` à l'instant voulu (horloge performance.now) : minuteur grossier, puis attente fine
+function programmerAuMoment(instant, action) {
+  const tache = { minuteur: null, annule: false, fait: false };
+  const attendre = () => {
+    if (tache.annule) {
+      return;
+    }
+    const reste = instant - performance.now();
+    if (reste > 25) {
+      tache.minuteur = setTimeout(attendre, reste - 20);
+      return;
+    }
+    while (performance.now() < instant) {
+      // attente fine (au plus ~25 ms)
+    }
+    tache.fait = true;
+    action();
+  };
+  attendre();
+  return tache;
+}
+
+// ----- Bandeau d'écoute et affichage du tempo -----
+
+function allumerVoyants(nombre) {
+  document.querySelectorAll('#bandeauCompte .voyant').forEach((voyant, index) => {
+    voyant.classList.toggle('allume', index < nombre);
+  });
+}
+
+function afficherBandeauCompte(visible) {
+  document.getElementById('bandeauCompte').hidden = !visible;
+  document.getElementById('boutonCompte').setAttribute('aria-pressed', visible ? 'true' : 'false');
+  if (visible) {
+    allumerVoyants(0);
+  }
+}
+
+function afficherTempoCompte(tempo) {
+  const etiquette = document.getElementById('tempoCompte');
+  etiquette.textContent = '♩ = ' + tempo;
+  etiquette.hidden = false;
+  document.getElementById('ecartCompte').hidden = true;
+}
+
+// Revient au tempo du fichier
+function retablirTempoOrigine() {
+  tempoCompteActif = false;
+  vitesseAReinitialiser = false;
+  mesureDepart = null;
+  try {
+    api.playbackSpeed = 1;
+  } catch (erreur) {
+    // lecteur pas encore prêt
+  }
+  document.getElementById('tempoCompte').hidden = true;
+  document.getElementById('ecartCompte').hidden = true;
+}
+
+// ----- Écoute -----
+
+// Bouton baguettes : lance l'écoute, ou l'annule si elle est en cours
+function attendreCompte() {
+  if (ecouteCompteActive || lancementCompte) {
+    annulerCompteEnCours();
+    return;
+  }
+  if (!lecteurPret || !batterieAffichee || !api.score) {
+    return;
+  }
+  fermerPanneaux();
+  if (lectureEnCours) {
+    api.pause(); // la position reste là où on en était
+  }
+  mesureDepartCompte = indexMesureALaPosition(api.tickPosition);
+  activerSonLecteur();
+  ecouteCompteActive = true;
+  afficherBandeauCompte(true);
+  const reglages = lireReglages();
+  const sensibilite = Number(reglages.sensibiliteCompte);
+  demarrerEcouteCompte({
+    sensibilite: Number.isFinite(sensibilite) ? sensibilite : 50,
+    delaiMaxMs: 20000,
+    latenceEntreeMs: estimerLatenceEntreeMs()
+  }, {
+    surCoup: (numero) => allumerVoyants(numero),
+    surCompteValide: lancerAuCompte,
+    surAbandon: surAbandonCompte
+  });
+}
+
+function surAbandonCompte(raison) {
+  ecouteCompteActive = false;
+  afficherBandeauCompte(false);
+  const messages = {
+    'delai': 'Aucun compte entendu',
+    'micro-refuse': 'Micro refusé',
+    'micro-indisponible': 'Micro indisponible'
+  };
+  if (messages[raison]) {
+    afficherMessageBibliotheque(messages[raison]);
+  }
+}
+
+// Annule l'écoute ou le départ programmé (sans toucher à la lecture)
+function annulerCompteEnCours() {
+  if (lancementCompte) {
+    lancementCompte.annule = true;
+    clearTimeout(lancementCompte.minuteur);
+    lancementCompte = null;
+    afficherBandeauCompte(false);
+    retablirTempoOrigine();
+  }
+  if (ecouteCompteActive) {
+    arreterEcouteCompte(); // rappelle surAbandonCompte('annule')
+  }
+}
+
+// Compte validé (micro déjà fermé) : départ sur le « 1 » qui suit le 4e coup, au tempo compté
+function lancerAuCompte(resultat) {
+  ecouteCompteActive = false;
+  allumerVoyants(4);
+  if (!api.score || !lecteurPret || !batterieAffichee) {
+    afficherBandeauCompte(false);
+    return;
+  }
+  const mesures = api.score.masterBars;
+  const index = Math.min(mesureDepartCompte, mesures.length - 1);
+  const mesure = mesures[index];
+  const tempoFichier = tempoALaMesure(api.score, index);
+  const vitesse = Math.min(8, Math.max(0.125, resultat.tempoBpm / tempoFichier)); // limites d'alphaTab
+  api.playbackSpeed = vitesse;
+  api.tickPosition = mesure.start;
+  tempoCompteActif = true;
+  vitesseAReinitialiser = false;
+  afficherTempoCompte(Math.round(tempoFichier * vitesse));
+
+  const decalageReglage = Number(lireReglages().decalageCompteMs) || 0;
+  const sortie = latenceSortieMs();
+  const cible = resultat.instantDernierCoup + resultat.intervalleMs; // instant visé pour le 1er temps
+  const prevu = { cible: cible, sortie: sortie, decalageReglage: decalageReglage };
+  const tache = programmerAuMoment(cible - sortie - delaiDemarrageMs - decalageReglage, () => {
+    lancementCompte = null;
+    const appel = performance.now();
+    api.play();
+    afficherBandeauCompte(false);
+    mesureDepart = {
+      appel: appel,
+      cible: prevu.cible - prevu.decalageReglage,
+      sortie: prevu.sortie,
+      tickDepart: mesure.start,
+      tickFin: mesure.start + mesure.calculateDuration(),
+      msParNoire: 60000 / (tempoFichier * vitesse),
+      debut: null,
+      nombre: 0
+    };
+  });
+  lancementCompte = tache.fait ? null : tache; // déjà parti si l'instant était dépassé
+}
+
+// ----- Mesure du vrai départ (affine le délai de démarrage d'alphaTab) -----
+
+// alphaTab annonce la position au fil des échantillons joués : on en déduit l'instant du premier son
+function suivreDepartCompte(evenement) {
+  const suivi = mesureDepart;
+  if (!suivi) {
+    return;
+  }
+  const maintenant = performance.now();
+  if (maintenant - suivi.appel > 1500 || evenement.currentTick >= suivi.tickFin) {
+    terminerMesureDepart();
+    return;
+  }
+  if (evenement.currentTick <= suivi.tickDepart) {
+    return; // pas encore parti
+  }
+  const ecoule = ((evenement.currentTick - suivi.tickDepart) / TICKS_PAR_NOIRE) * suivi.msParNoire;
+  const debut = maintenant - ecoule;
+  if (suivi.debut === null || debut < suivi.debut) {
+    suivi.debut = debut;
+  }
+  suivi.nombre++;
+}
+
+function terminerMesureDepart() {
+  const suivi = mesureDepart;
+  mesureDepart = null;
+  if (!suivi || suivi.nombre < 2) {
+    return;
+  }
+  const delai = Math.max(0, suivi.debut - suivi.appel); // la mesure peut tomber ~1 ms avant l'appel
+  if (delai < 1000) {
+    delaiDemarrageMs = delaiDemarrageMesure ? (delaiDemarrageMs + delai) / 2 : delai;
+    delaiDemarrageMesure = true;
+  }
+  const ecart = Math.round(suivi.debut + suivi.sortie - suivi.cible); // > 0 : parti en retard
+  const etiquette = document.getElementById('ecartCompte');
+  etiquette.textContent = 'départ ' + (ecart >= 0 ? '+' : '') + ecart + ' ms';
+  etiquette.hidden = false;
+  console.info('Départ au compte : écart ' + ecart + ' ms, délai de démarrage alphaTab ' + Math.round(delai)
+    + ' ms, latence de sortie ' + Math.round(suivi.sortie) + ' ms');
+}
+
+function initialiserCompte() {
+  document.getElementById('boutonCompte').addEventListener('click', attendreCompte);
+  document.getElementById('boutonAnnulerCompte').addEventListener('click', annulerCompteEnCours);
 }
 
 // ---------- Zoom ----------
@@ -570,6 +879,7 @@ function initialiserMixage() {
 function initialiserCommandes() {
   document.getElementById('boutonLecture').addEventListener('click', lectureOuPause);
   document.getElementById('boutonStop').addEventListener('click', arreterLecture);
+  initialiserCompte();
   document.getElementById('boutonMixage').addEventListener('click', () => basculerPanneau('panneauMixage'));
   initialiserMetronome();
   initialiserMixage();

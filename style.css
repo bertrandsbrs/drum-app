@@ -1,4 +1,4 @@
-/* Version : Lot D – 07/12/2026 */
+/* Version : Lot E – 07/12/2026 */
 
 * {
   box-sizing: border-box;
@@ -81,6 +81,12 @@ body {
   gap: 4px;
 }
 
+/* Bouton baguettes : orange pendant l'écoute du compte */
+#boutonCompte[aria-pressed="true"] {
+  background: #d97706;
+  box-shadow: 0 0 0 3px #fde3b5;
+}
+
 #boutonZoomMoins,
 #boutonZoomPlus {
   font-size: 1.4rem;
@@ -102,6 +108,8 @@ body {
 }
 
 #positionMesure,
+#tempoCompte,
+#ecartCompte,
 #indicateurChargement,
 #etatSon,
 #messageBibliotheque {
@@ -115,6 +123,15 @@ body {
 #etatSon,
 #messageBibliotheque {
   font-style: italic;
+}
+
+#tempoCompte {
+  color: #b45309;
+  font-weight: 700;
+}
+
+#ecartCompte {
+  font-size: 0.8rem;
 }
 
 /* Zone de partition : occupe le reste de l'écran et défile */
@@ -170,6 +187,69 @@ body {
 /* Partition masquée (fichier illisible ou sans batterie) : la mise en page est conservée */
 #zonePartition.cachee {
   visibility: hidden;
+}
+
+/* Bandeau d'écoute du compte : 4 voyants + Annuler, en haut de la partition */
+#bandeauCompte {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1800;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 6px 8px 6px 16px;
+  color: #ffffff;
+  background: rgba(28, 28, 30, 0.92);
+  border-radius: 12px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+  white-space: nowrap;
+}
+
+#bandeauCompte[hidden] {
+  display: none;
+}
+
+.texteCompte {
+  font-weight: 600;
+}
+
+/* Téléphone étroit : les voyants suffisent */
+@media (max-width: 420px) {
+  .texteCompte {
+    display: none;
+  }
+}
+
+.voyants {
+  display: flex;
+  gap: 10px;
+}
+
+.voyant {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #4b5563;
+}
+
+.voyant.allume {
+  background: #f59e0b;
+  box-shadow: 0 0 8px #f59e0b;
+}
+
+#bandeauCompte button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 12px;
+  font: inherit;
+  font-weight: 600;
+  color: #ffffff;
+  background: #6b7280;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
 }
 
 /* Panneaux (métronome, mixage) */

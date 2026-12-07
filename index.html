@@ -1,4 +1,4 @@
-<!-- Version : Lot D – 07/12/2026 -->
+<!-- Version : Lot E – 07/12/2026 -->
 <!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -16,6 +16,7 @@
       <button id="boutonOuvrir" type="button">Importer</button>
       <button id="boutonLecture" type="button" aria-label="Lecture / pause" disabled><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path id="iconeLecture" d="M8 5v14l11-7z"/></svg></button>
       <button id="boutonStop" type="button" aria-label="Retour au début" disabled><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M6 6h12v12H6z"/></svg></button>
+      <button id="boutonCompte" type="button" aria-label="Attendre le compte des baguettes" aria-pressed="false" disabled><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 3l13 15M19 3L6 18"/><circle cx="18.6" cy="19.4" r="1.6" fill="currentColor" stroke="none"/><circle cx="5.4" cy="19.4" r="1.6" fill="currentColor" stroke="none"/></svg></button>
       <button id="boutonMetronome" type="button" aria-label="Métronome" aria-pressed="false">🔔</button>
       <button id="boutonVolumeClic" type="button" aria-label="Volume du clic">▾</button>
       <button id="boutonMixage" type="button" aria-label="Mixage des instruments" disabled>Mixage</button>
@@ -31,6 +32,8 @@
     <div class="ligneInfos">
       <span id="titreMorceau"></span>
       <span id="positionMesure" hidden></span>
+      <span id="tempoCompte" hidden></span>
+      <span id="ecartCompte" hidden></span>
       <span id="indicateurChargement" hidden>Chargement…</span>
       <span id="etatSon" hidden></span>
       <span id="messageBibliotheque" hidden></span>
@@ -40,6 +43,12 @@
   <main id="conteneur">
     <div id="zonePartition"><div id="partition"></div></div>
     <p id="messageAccueil">Ouvre une partition pour commencer</p>
+
+    <div id="bandeauCompte" role="status" hidden>
+      <span class="texteCompte">Compte 4 coups…</span>
+      <span class="voyants" aria-hidden="true"><span class="voyant"></span><span class="voyant"></span><span class="voyant"></span><span class="voyant"></span></span>
+      <button id="boutonAnnulerCompte" type="button">Annuler</button>
+    </div>
 
     <section id="ecranBibliotheque" aria-label="Bibliothèque des morceaux">
       <div class="enteteBibliotheque">
@@ -67,6 +76,7 @@
 
   <script src="lib/alphatab/alphaTab.min.js"></script>
   <script src="bibliotheque.js"></script>
+  <script src="compte.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
