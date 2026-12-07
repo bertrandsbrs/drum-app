@@ -1,4 +1,4 @@
-// Version : Lot C – 07/12/2026
+// Version : Lot D – 07/12/2026
 
 let api = null;
 let nomFichierCourant = '';
@@ -601,8 +601,69 @@ function initialiserOuverture() {
   });
 }
 
+// ---------- Hors connexion (service worker) ----------
+
+// Petit bandeau en bas de l'écran : « Nouvelle version disponible – Recharger »
+function afficherBandeauMiseAJour(travailleur) {
+  if (document.getElementById('bandeauMiseAJour')) {
+    return;
+  }
+  const bandeau = document.createElement('div');
+  bandeau.id = 'bandeauMiseAJour';
+  bandeau.setAttribute('role', 'status');
+  bandeau.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:5000;display:flex;align-items:center;'
+    + 'justify-content:space-between;gap:12px;padding:8px 14px;background:#1c1c1e;color:#ffffff;font-weight:600';
+  const texte = document.createElement('span');
+  texte.textContent = 'Nouvelle version disponible';
+  const bouton = document.createElement('button');
+  bouton.type = 'button';
+  bouton.textContent = 'Recharger';
+  bouton.style.cssText = 'min-width:44px;min-height:44px;padding:0 14px;font:inherit;font-weight:600;color:#ffffff;'
+    + 'background:#0a63c9;border:none;border-radius:8px;cursor:pointer';
+  bouton.addEventListener('click', () => travailleur.postMessage({ type: 'PASSER_A_LA_VERSION' }));
+  bandeau.append(texte, bouton);
+  document.body.append(bandeau);
+}
+
+function enregistrerServiceWorker() {
+  if (!('serviceWorker' in navigator)) {
+    return;
+  }
+  const etaitControle = !!navigator.serviceWorker.controller;
+  let rechargementEnCours = false;
+  // La nouvelle version a pris la main : on recharge (pas à la toute première installation)
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (etaitControle && !rechargementEnCours) {
+      rechargementEnCours = true;
+      window.location.reload();
+    }
+  });
+  navigator.serviceWorker.register('sw.js').then((enregistrement) => {
+    if (enregistrement.waiting && navigator.serviceWorker.controller) {
+      afficherBandeauMiseAJour(enregistrement.waiting);
+    }
+    enregistrement.addEventListener('updatefound', () => {
+      const nouveau = enregistrement.installing;
+      nouveau.addEventListener('statechange', () => {
+        if (nouveau.state === 'installed' && navigator.serviceWorker.controller) {
+          afficherBandeauMiseAJour(nouveau);
+        }
+      });
+    });
+    // App restée ouverte longtemps : on cherche une nouvelle version au retour
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        enregistrement.update().catch(() => {});
+      }
+    });
+  }).catch(() => {
+    // pas de service worker : l'app marche quand même, avec le réseau
+  });
+}
+
 // ---------- Démarrage ----------
 
+enregistrerServiceWorker();
 initialiserLecteur();
 initialiserOuverture();
 initialiserCommandes();
