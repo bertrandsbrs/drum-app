@@ -1,4 +1,4 @@
-/* Version : Lot B – 07/12/2026 */
+/* Version : Lot C – 07/12/2026 */
 
 * {
   box-sizing: border-box;
@@ -73,6 +73,23 @@ body {
 #boutonMetronome[aria-pressed="true"] {
   background: #0a8a3c;
   box-shadow: 0 0 0 3px #b7e4c7;
+}
+
+/* Zoom : − pourcentage + (les trois restent groupés à la ligne) */
+.groupeZoom {
+  display: inline-flex;
+  gap: 4px;
+}
+
+#boutonZoomMoins,
+#boutonZoomPlus {
+  font-size: 1.4rem;
+  line-height: 1;
+}
+
+#boutonZoomValeur {
+  min-width: 64px;
+  background: #6b7280;
 }
 
 #titreMorceau {

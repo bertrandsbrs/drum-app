@@ -1,4 +1,4 @@
-// Version : Lot B – 07/12/2026
+// Version : Lot C – 07/12/2026
 
 let api = null;
 let nomFichierCourant = '';
@@ -6,6 +6,7 @@ let batterieAffichee = false; // vrai si la partition affichée est une batterie
 let lecteurPret = false; // vrai quand le son et le morceau sont prêts à jouer
 let pisteBatterieCourante = null;
 let nombreMesures = 0;
+let zoomActuel = 100; // en pourcentage (50 à 300)
 
 // ---------- Messages et indicateur ----------
 
@@ -35,7 +36,7 @@ function afficherTitre(texte) {
 // ---------- Réglages mémorisés (localStorage) ----------
 
 const CLE_REGLAGES = 'drumapp.reglages';
-const REGLAGES_PAR_DEFAUT = { volumeMetronome: 80, metronomeActif: false };
+const REGLAGES_PAR_DEFAUT = { zoom: 100, modeAffichage: 'page', volumeMetronome: 80, metronomeActif: false };
 
 // Renvoie l'objet des réglages (valeurs par défaut si rien n'est enregistré)
 function lireReglages() {
@@ -64,11 +65,12 @@ function enregistrerReglage(cle, valeur) {
 // ---------- Lecteur alphaTab ----------
 
 function initialiserLecteur() {
+  zoomActuel = zoomValide(lireReglages().zoom);
   // alphaTab dessine dans #partition ; #zonePartition est l'élément qui défile
   const zone = document.getElementById('partition');
   const reglages = {
     core: { fontDirectory: 'lib/alphatab/font/' },
-    display: { scale: 1 },
+    display: { scale: zoomActuel / 100 },
     player: {
       enablePlayer: true,
       soundFont: 'lib/alphatab/soundfont/sonivox.sf2',
@@ -131,6 +133,7 @@ function surMorceauCharge(score) {
 }
 
 function surAffichageTermine() {
+  appliquerDefilementApresZoom();
   if (!batterieAffichee) {
     return; // on garde le message « Aucune piste batterie »
   }
@@ -238,6 +241,80 @@ function lectureOuPause() {
 
 function arreterLecture() {
   api.stop();
+}
+
+// ---------- Zoom ----------
+
+const ZOOM_MIN = 50;
+const ZOOM_MAX = 300;
+const ZOOM_PAS = 10;
+
+let centreZoom = null; // point fixe du zoom (px dans la zone) ; null = centre de la zone
+let defilementApresZoom = null; // défilement à appliquer quand le nouveau rendu est fini
+
+// Ramène une valeur de zoom à un multiple de 10 % entre 50 et 300 (100 si invalide)
+function zoomValide(valeur) {
+  const nombre = Number(valeur);
+  if (!isFinite(nombre) || nombre <= 0) {
+    return 100;
+  }
+  const arrondi = Math.round(nombre / ZOOM_PAS) * ZOOM_PAS;
+  return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, arrondi));
+}
+
+function afficherZoom() {
+  document.getElementById('boutonZoomValeur').textContent = zoomActuel + ' %';
+  document.getElementById('boutonZoomMoins').disabled = zoomActuel <= ZOOM_MIN;
+  document.getElementById('boutonZoomPlus').disabled = zoomActuel >= ZOOM_MAX;
+}
+
+// Change le zoom sans arrêter la lecture ; garde au même endroit le point `centreZoom`
+function changerZoom(nouveauZoom) {
+  const ancienZoom = zoomActuel;
+  zoomActuel = zoomValide(nouveauZoom);
+  const centre = centreZoom;
+  centreZoom = null;
+  enregistrerReglage('zoom', zoomActuel);
+  afficherZoom();
+  if (zoomActuel === ancienZoom) {
+    return;
+  }
+
+  // Défilement visé : le point choisi (par défaut le centre de la zone) reste sous le même pixel
+  const zone = document.getElementById('zonePartition');
+  const cx = centre ? centre.x : zone.clientWidth / 2;
+  const cy = centre ? centre.y : zone.clientHeight / 2;
+  const rapport = zoomActuel / ancienZoom;
+  defilementApresZoom = {
+    gauche: Math.max(0, (zone.scrollLeft + cx) * rapport - cx),
+    haut: Math.max(0, (zone.scrollTop + cy) * rapport - cy)
+  };
+
+  api.settings.display.scale = zoomActuel / 100;
+  api.updateSettings();
+  if (batterieAffichee) {
+    api.render();
+  } else {
+    defilementApresZoom = null;
+  }
+}
+
+// Appelé à la fin du rendu : replace la partition là où l'œil la regardait
+function appliquerDefilementApresZoom() {
+  if (!defilementApresZoom) {
+    return;
+  }
+  const zone = document.getElementById('zonePartition');
+  zone.scrollLeft = defilementApresZoom.gauche;
+  zone.scrollTop = defilementApresZoom.haut;
+  defilementApresZoom = null;
+}
+
+function initialiserZoom() {
+  afficherZoom();
+  document.getElementById('boutonZoomMoins').addEventListener('click', () => changerZoom(zoomActuel - ZOOM_PAS));
+  document.getElementById('boutonZoomPlus').addEventListener('click', () => changerZoom(zoomActuel + ZOOM_PAS));
+  document.getElementById('boutonZoomValeur').addEventListener('click', () => changerZoom(100));
 }
 
 // ---------- Panneaux (métronome, mixage) ----------
@@ -356,6 +433,7 @@ function initialiserCommandes() {
   document.getElementById('boutonMixage').addEventListener('click', () => basculerPanneau('panneauMixage'));
   initialiserMetronome();
   initialiserMixage();
+  initialiserZoom();
 }
 
 // ---------- Ouverture d'un fichier ----------
