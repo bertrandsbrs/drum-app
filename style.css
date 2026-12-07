@@ -131,6 +131,16 @@ body {
   touch-action: pan-x pan-y; /* un doigt fait défiler ; le pincement est géré par l'app */
 }
 
+/* Défilement adapté au mode : vertical en mode page, dans les deux sens en ligne horizontale */
+#zonePartition.modePage {
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+#zonePartition.modeHorizontal {
+  overflow: auto;
+}
+
 /* Aperçu du pincement : la partition est agrandie par transform, sans nouveau rendu */
 #partition.enPincement {
   will-change: transform;

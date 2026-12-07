@@ -7,6 +7,7 @@ let lecteurPret = false; // vrai quand le son et le morceau sont prêts à jouer
 let pisteBatterieCourante = null;
 let nombreMesures = 0;
 let zoomActuel = 100; // en pourcentage (50 à 300)
+let modeAffichageActuel = 'page'; // 'page' (vertical) ou 'horizontal'
 
 // ---------- Messages et indicateur ----------
 
@@ -66,11 +67,13 @@ function enregistrerReglage(cle, valeur) {
 
 function initialiserLecteur() {
   zoomActuel = zoomValide(lireReglages().zoom);
+  modeAffichageActuel = modeValide(lireReglages().modeAffichage);
+  appliquerClasseMode();
   // alphaTab dessine dans #partition ; #zonePartition est l'élément qui défile
   const zone = document.getElementById('partition');
   const reglages = {
     core: { fontDirectory: 'lib/alphatab/font/' },
-    display: { scale: zoomActuel / 100 },
+    display: { scale: zoomActuel / 100, layoutMode: layoutDuMode(modeAffichageActuel) },
     player: {
       enablePlayer: true,
       soundFont: 'lib/alphatab/soundfont/sonivox.sf2',
@@ -134,6 +137,7 @@ function surMorceauCharge(score) {
 
 function surAffichageTermine() {
   appliquerDefilementApresZoom();
+  recalerSurCurseurApresMode();
   if (!batterieAffichee) {
     return; // on garde le message « Aucune piste batterie »
   }
@@ -315,6 +319,71 @@ function initialiserZoom() {
   document.getElementById('boutonZoomMoins').addEventListener('click', () => changerZoom(zoomActuel - ZOOM_PAS));
   document.getElementById('boutonZoomPlus').addEventListener('click', () => changerZoom(zoomActuel + ZOOM_PAS));
   document.getElementById('boutonZoomValeur').addEventListener('click', () => changerZoom(100));
+}
+
+// ---------- Mode d'affichage : page verticale / ligne horizontale ----------
+
+let recalageApresMode = false; // vrai : après le rendu, on ramène l'écran sur le curseur
+
+function modeValide(mode) {
+  return mode === 'horizontal' ? 'horizontal' : 'page';
+}
+
+function layoutDuMode(mode) {
+  return mode === 'horizontal' ? alphaTab.LayoutMode.Horizontal : alphaTab.LayoutMode.Page;
+}
+
+// Classe CSS qui règle le sens du défilement + texte du bouton
+function appliquerClasseMode() {
+  const zone = document.getElementById('zonePartition');
+  const horizontal = modeAffichageActuel === 'horizontal';
+  zone.classList.toggle('modeHorizontal', horizontal);
+  zone.classList.toggle('modePage', !horizontal);
+  const bouton = document.getElementById('boutonModeAffichage');
+  bouton.textContent = horizontal ? 'Ligne' : 'Page';
+  bouton.setAttribute('aria-label', horizontal
+    ? "Mode ligne horizontale, toucher pour passer en page verticale"
+    : "Mode page verticale, toucher pour passer en ligne horizontale");
+}
+
+function changerModeAffichage(mode) {
+  const nouveauMode = modeValide(mode);
+  if (nouveauMode === modeAffichageActuel) {
+    return;
+  }
+  modeAffichageActuel = nouveauMode;
+  enregistrerReglage('modeAffichage', nouveauMode);
+  appliquerClasseMode();
+  defilementApresZoom = null;
+
+  const zone = document.getElementById('zonePartition');
+  zone.scrollLeft = 0;
+  zone.scrollTop = 0;
+  api.settings.display.layoutMode = layoutDuMode(nouveauMode);
+  api.updateSettings();
+  if (batterieAffichee) {
+    recalageApresMode = true;
+    api.render();
+  }
+}
+
+// Après le changement de mode : la mesure en cours reste à l'écran, même à l'arrêt
+function recalerSurCurseurApresMode() {
+  if (!recalageApresMode) {
+    return;
+  }
+  recalageApresMode = false;
+  try {
+    api.scrollToCursor();
+  } catch (erreur) {
+    // pas de curseur affiché : on reste au début
+  }
+}
+
+function initialiserModeAffichage() {
+  document.getElementById('boutonModeAffichage').addEventListener('click', () => {
+    changerModeAffichage(modeAffichageActuel === 'page' ? 'horizontal' : 'page');
+  });
 }
 
 // ---------- Zoom au pincement ----------
@@ -504,6 +573,7 @@ function initialiserCommandes() {
   initialiserMixage();
   initialiserZoom();
   initialiserPincement();
+  initialiserModeAffichage();
 }
 
 // ---------- Ouverture d'un fichier ----------
