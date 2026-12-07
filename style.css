@@ -1,0 +1,104 @@
+/* Version : Lot A – 07/12/2026 */
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: #1c1c1e;
+  background: #ffffff;
+  overflow: hidden;
+}
+
+/* Barre d'outils fixe en haut */
+#barreOutils {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 6px 10px;
+  background: #f2f2f7;
+  border-bottom: 1px solid #d1d1d6;
+}
+
+#barreOutils button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 18px;
+  font: inherit;
+  font-weight: 600;
+  color: #ffffff;
+  background: #0a63c9;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+#barreOutils button:active {
+  background: #084f9f;
+}
+
+#titreMorceau {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#indicateurChargement {
+  flex: 0 0 auto;
+  color: #555555;
+  font-style: italic;
+}
+
+/* Zone de partition : occupe le reste de l'écran et défile */
+#conteneur {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+#zonePartition {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
+  background: #ffffff;
+}
+
+/* Message d'accueil ou d'erreur, centré sur la zone */
+#messageAccueil {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 24px;
+  text-align: center;
+  font-size: 1.15rem;
+  color: #555555;
+  pointer-events: none;
+}
+
+#messageAccueil[hidden] {
+  display: none;
+}
+
+/* Partition masquée (fichier illisible ou sans batterie) : la mise en page est conservée */
+#zonePartition.cachee {
+  visibility: hidden;
+}
