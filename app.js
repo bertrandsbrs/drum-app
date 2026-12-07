@@ -757,7 +757,9 @@ function mettreAJourFicheCourante(titre, artiste) {
   if (!idMorceauCourant) {
     return;
   }
-  mettreAJourMorceau(idMorceauCourant, titre, artiste)
+  // alphaTab renvoie parfois des espaces insécables : on les remplace par de simples espaces
+  const propre = (texte) => texte.replace(/\s+/g, ' ').trim();
+  mettreAJourMorceau(idMorceauCourant, propre(titre), propre(artiste))
     .then(rafraichirBibliotheque)
     .catch(() => {});
 }
