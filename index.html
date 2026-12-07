@@ -1,4 +1,4 @@
-<!-- Version : Lot A – 07/12/2026 -->
+<!-- Version : Lot B – 07/12/2026 -->
 <!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -10,15 +10,40 @@
 </head>
 <body>
   <header id="barreOutils">
-    <button id="boutonOuvrir" type="button">Ouvrir</button>
-    <input id="champFichier" type="file" accept=".gp,.gp3,.gp4,.gp5,.gpx,.musicxml,.xml,.mxl" hidden>
-    <span id="titreMorceau"></span>
-    <span id="indicateurChargement" hidden>Chargement…</span>
+    <div class="ligneOutils">
+      <button id="boutonOuvrir" type="button">Ouvrir</button>
+      <button id="boutonLecture" type="button" aria-label="Lecture / pause" disabled><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path id="iconeLecture" d="M8 5v14l11-7z"/></svg></button>
+      <button id="boutonStop" type="button" aria-label="Retour au début" disabled><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M6 6h12v12H6z"/></svg></button>
+      <button id="boutonMetronome" type="button" aria-label="Métronome" aria-pressed="false">🔔</button>
+      <button id="boutonVolumeClic" type="button" aria-label="Volume du clic">▾</button>
+      <button id="boutonMixage" type="button" aria-label="Mixage des instruments" disabled>Mixage</button>
+      <input id="champFichier" type="file" accept=".gp,.gp3,.gp4,.gp5,.gpx,.musicxml,.xml,.mxl" hidden>
+    </div>
+    <div class="ligneInfos">
+      <span id="titreMorceau"></span>
+      <span id="positionMesure" hidden></span>
+      <span id="indicateurChargement" hidden>Chargement…</span>
+      <span id="etatSon" hidden></span>
+    </div>
   </header>
 
   <main id="conteneur">
-    <div id="zonePartition"></div>
+    <div id="zonePartition"><div id="partition"></div></div>
     <p id="messageAccueil">Ouvre une partition pour commencer</p>
+
+    <section id="panneauMetronome" class="panneau" hidden>
+      <label for="volumeMetronome">Volume du clic : <span id="valeurVolumeMetronome">80 %</span></label>
+      <input id="volumeMetronome" type="range" min="0" max="100" step="5" value="80">
+    </section>
+
+    <section id="panneauMixage" class="panneau" hidden>
+      <div id="listePistes"></div>
+      <div class="boutonsRapides">
+        <button id="boutonBatterieSeule" type="button">Batterie seule</button>
+        <button id="boutonToutSaufBatterie" type="button">Tout sauf batterie</button>
+        <button id="boutonToutAudible" type="button">Tout</button>
+      </div>
+    </section>
   </main>
 
   <script src="lib/alphatab/alphaTab.min.js"></script>

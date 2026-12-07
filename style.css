@@ -1,4 +1,4 @@
-/* Version : Lot A – 07/12/2026 */
+/* Version : Lot B – 07/12/2026 */
 
 * {
   box-sizing: border-box;
@@ -23,19 +23,30 @@ body {
 /* Barre d'outils fixe en haut */
 #barreOutils {
   flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 56px;
   padding: 6px 10px;
   background: #f2f2f7;
   border-bottom: 1px solid #d1d1d6;
 }
 
-#barreOutils button {
+.ligneOutils {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.ligneInfos {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 28px;
+}
+
+#barreOutils button,
+.panneau button {
   min-width: 44px;
   min-height: 44px;
-  padding: 0 18px;
+  padding: 0 10px;
   font: inherit;
   font-weight: 600;
   color: #ffffff;
@@ -45,8 +56,23 @@ body {
   cursor: pointer;
 }
 
-#barreOutils button:active {
+#barreOutils button:active,
+.panneau button:active {
   background: #084f9f;
+}
+
+#barreOutils button:disabled {
+  background: #a9b4c2;
+  cursor: default;
+}
+
+#boutonMetronome {
+  background: #6b7280;
+}
+
+#boutonMetronome[aria-pressed="true"] {
+  background: #0a8a3c;
+  box-shadow: 0 0 0 3px #b7e4c7;
 }
 
 #titreMorceau {
@@ -58,9 +84,17 @@ body {
   text-overflow: ellipsis;
 }
 
-#indicateurChargement {
+#positionMesure,
+#indicateurChargement,
+#etatSon {
   flex: 0 0 auto;
   color: #555555;
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+
+#indicateurChargement,
+#etatSon {
   font-style: italic;
 }
 
@@ -101,4 +135,76 @@ body {
 /* Partition masquée (fichier illisible ou sans batterie) : la mise en page est conservée */
 #zonePartition.cachee {
   visibility: hidden;
+}
+
+/* Panneaux (métronome, mixage) */
+.panneau {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2000;
+  width: min(320px, calc(100% - 16px));
+  max-height: calc(100% - 16px);
+  overflow: auto;
+  padding: 12px;
+  background: #ffffff;
+  border: 1px solid #c7c7cc;
+  border-radius: 10px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+}
+
+.panneau[hidden] {
+  display: none;
+}
+
+#panneauMetronome label {
+  display: block;
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+
+#volumeMetronome {
+  width: 100%;
+  height: 44px;
+}
+
+.lignePiste {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  border-bottom: 1px solid #ececf0;
+}
+
+.lignePiste input {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 auto;
+}
+
+.boutonsRapides {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+/* Mesure active : fond jaune clair derrière les notes (les curseurs passent sous la partition) */
+.at-cursors {
+  z-index: 0 !important;
+}
+
+.at-surface {
+  position: relative;
+  z-index: 1;
+}
+
+.at-cursor-bar {
+  background: #FFF3A0 !important;
+}
+
+/* Curseur de temps : trait foncé de 3 px, bien visible au-dessus de la partition */
+.at-cursor-beat {
+  background: #1a237e !important;
 }
