@@ -128,6 +128,12 @@ body {
   overflow: auto;
   -webkit-overflow-scrolling: touch;
   background: #ffffff;
+  touch-action: pan-x pan-y; /* un doigt fait défiler ; le pincement est géré par l'app */
+}
+
+/* Aperçu du pincement : la partition est agrandie par transform, sans nouveau rendu */
+#partition.enPincement {
+  will-change: transform;
 }
 
 /* Message d'accueil ou d'erreur, centré sur la zone */

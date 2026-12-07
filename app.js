@@ -317,6 +317,75 @@ function initialiserZoom() {
   document.getElementById('boutonZoomValeur').addEventListener('click', () => changerZoom(100));
 }
 
+// ---------- Zoom au pincement ----------
+
+let pincement = null; // geste en cours : { distanceDepart, zoomDepart, rapport, x, y }
+
+function distanceEntreDoigts(touches) {
+  return Math.hypot(touches[0].clientX - touches[1].clientX, touches[0].clientY - touches[1].clientY);
+}
+
+function commencerPincement(evenement) {
+  const zone = document.getElementById('zonePartition');
+  const cadre = zone.getBoundingClientRect();
+  const touches = evenement.touches;
+  // milieu des deux doigts, en pixels dans la zone visible
+  const x = (touches[0].clientX + touches[1].clientX) / 2 - cadre.left;
+  const y = (touches[0].clientY + touches[1].clientY) / 2 - cadre.top;
+  pincement = { distanceDepart: distanceEntreDoigts(touches), zoomDepart: zoomActuel, rapport: 1, x: x, y: y };
+  const partition = document.getElementById('partition');
+  partition.style.transformOrigin = (zone.scrollLeft + x) + 'px ' + (zone.scrollTop + y) + 'px';
+  partition.classList.add('enPincement');
+}
+
+function bougerPincement(evenement) {
+  if (!pincement || evenement.touches.length !== 2) {
+    return;
+  }
+  evenement.preventDefault();
+  const brut = (distanceEntreDoigts(evenement.touches) / pincement.distanceDepart) * pincement.zoomDepart;
+  const zoomVise = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, brut));
+  pincement.rapport = zoomVise / pincement.zoomDepart;
+  document.getElementById('partition').style.transform = 'scale(' + pincement.rapport + ')';
+}
+
+// Au relâchement : on retire l'aperçu puis on applique le zoom arrondi à 10 %
+function terminerPincement() {
+  if (!pincement) {
+    return;
+  }
+  const geste = pincement;
+  pincement = null;
+  const partition = document.getElementById('partition');
+  partition.style.transform = '';
+  partition.style.transformOrigin = '';
+  partition.classList.remove('enPincement');
+  const zoomFinal = zoomValide(geste.zoomDepart * geste.rapport);
+  if (zoomFinal !== zoomActuel) {
+    centreZoom = { x: geste.x, y: geste.y };
+    changerZoom(zoomFinal);
+  }
+}
+
+function initialiserPincement() {
+  const zone = document.getElementById('zonePartition');
+  zone.addEventListener('touchstart', (evenement) => {
+    if (evenement.touches.length === 2) {
+      commencerPincement(evenement);
+    } else if (pincement) {
+      terminerPincement(); // un 3e doigt arrive : on valide le geste
+    }
+  }, { passive: true });
+  zone.addEventListener('touchmove', bougerPincement, { passive: false });
+  const fin = (evenement) => {
+    if (evenement.touches.length < 2) {
+      terminerPincement();
+    }
+  };
+  zone.addEventListener('touchend', fin);
+  zone.addEventListener('touchcancel', fin);
+}
+
 // ---------- Panneaux (métronome, mixage) ----------
 
 function fermerPanneaux() {
@@ -434,6 +503,7 @@ function initialiserCommandes() {
   initialiserMetronome();
   initialiserMixage();
   initialiserZoom();
+  initialiserPincement();
 }
 
 // ---------- Ouverture d'un fichier ----------
