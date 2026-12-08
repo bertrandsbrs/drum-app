@@ -1,4 +1,4 @@
-// Version : Lot E – 07/12/2026
+// Version : Lot F – 08/12/2026
 
 let api = null;
 let nomFichierCourant = '';
@@ -38,7 +38,7 @@ function afficherTitre(texte) {
 // ---------- Réglages mémorisés (localStorage) ----------
 
 const CLE_REGLAGES = 'drumapp.reglages';
-const REGLAGES_PAR_DEFAUT = { zoom: 100, modeAffichage: 'page', volumeMetronome: 80, metronomeActif: false, decalageCompteMs: 0 };
+const REGLAGES_PAR_DEFAUT = { zoom: 100, modeAffichage: 'page', volumeMetronome: 80, metronomeActif: false, decalageCompteMs: 0, sensibiliteCompte: 50, vibrationCompte: true };
 
 // Renvoie l'objet des réglages (valeurs par défaut si rien n'est enregistré)
 function lireReglages() {
@@ -190,6 +190,7 @@ function majBoutonsLecture() {
   document.getElementById('boutonLecture').disabled = !actif;
   document.getElementById('boutonStop').disabled = !actif;
   document.getElementById('boutonCompte').disabled = !actif;
+  document.getElementById('boutonReglagesCompte').disabled = !actif;
   if (!actif) {
     annulerCompteEnCours();
   }
@@ -258,6 +259,8 @@ function masquerPositionMesure() {
 
 function lectureOuPause() {
   annulerCompteEnCours();
+  fermerCalibrage();
+  arreterTestMicro();
   // Lancement normal après un Stop : on revient au tempo du fichier
   if (vitesseAReinitialiser && !lectureEnCours) {
     retablirTempoOrigine();
@@ -267,6 +270,8 @@ function lectureOuPause() {
 
 function arreterLecture() {
   annulerCompteEnCours();
+  fermerCalibrage();
+  arreterTestMicro();
   api.stop();
   // Après un départ au compte, Stop ramène à la mesure de départ
   if (tempoCompteActif && api.score && api.score.masterBars[mesureDepartCompte]) {
@@ -318,7 +323,13 @@ function latenceSortieMs() {
   return (base + sortie) * 1000;
 }
 
-// Estimation grossière du retard du micro (affinée au Lot F par le calibrage)
+// Retard aller-retour mesuré par le calibrage (null s'il n'a jamais été fait)
+function latenceCalibreeMs() {
+  const valeur = lireReglages().latenceAllerRetourMs;
+  return Number.isFinite(valeur) ? valeur : null;
+}
+
+// Estimation grossière du retard du micro (utilisée tant que le calibrage n'est pas fait)
 function estimerLatenceEntreeMs() {
   const contexte = contexteSonLecteur();
   const tampon = contexte && typeof contexte.baseLatency === 'number' ? contexte.baseLatency * 1000 : 10;
@@ -380,12 +391,38 @@ function allumerVoyants(nombre) {
   });
 }
 
+let minuteursDepartVisuel = []; // voyant vert puis fermeture du bandeau
+
+function texteBandeauCompte(texte) {
+  document.querySelector('#bandeauCompte .texteCompte').textContent = texte;
+}
+
 function afficherBandeauCompte(visible) {
+  minuteursDepartVisuel.forEach(clearTimeout);
+  minuteursDepartVisuel = [];
   document.getElementById('bandeauCompte').hidden = !visible;
   document.getElementById('boutonCompte').setAttribute('aria-pressed', visible ? 'true' : 'false');
+  document.getElementById('boutonAnnulerCompte').hidden = false;
+  document.querySelectorAll('#bandeauCompte .voyant').forEach((voyant) => voyant.classList.remove('depart'));
   if (visible) {
     allumerVoyants(0);
+    texteBandeauCompte('Ouverture du micro…');
   }
+}
+
+// Au moment où le 1er temps s'entend : 4e voyant vert, vibration, puis fermeture du bandeau
+function signalerDepart(instant) {
+  minuteursDepartVisuel.push(setTimeout(() => {
+    const voyants = document.querySelectorAll('#bandeauCompte .voyant');
+    voyants[voyants.length - 1].classList.add('depart');
+    texteBandeauCompte('C\u2019est parti !');
+    document.getElementById('boutonAnnulerCompte').hidden = true;
+    document.getElementById('boutonCompte').setAttribute('aria-pressed', 'false');
+    if (lireReglages().vibrationCompte && navigator.vibrate) {
+      navigator.vibrate(60);
+    }
+    minuteursDepartVisuel.push(setTimeout(() => afficherBandeauCompte(false), 700));
+  }, Math.max(0, instant - performance.now())));
 }
 
 function afficherTempoCompte(tempo) {
@@ -393,6 +430,7 @@ function afficherTempoCompte(tempo) {
   etiquette.textContent = '♩ = ' + tempo;
   etiquette.hidden = false;
   document.getElementById('ecartCompte').hidden = true;
+  document.getElementById('boutonTempoOrigine').hidden = false;
 }
 
 // Revient au tempo du fichier
@@ -407,6 +445,35 @@ function retablirTempoOrigine() {
   }
   document.getElementById('tempoCompte').hidden = true;
   document.getElementById('ecartCompte').hidden = true;
+  document.getElementById('boutonTempoOrigine').hidden = true;
+}
+
+// ----- Messages du compte (non bloquants) -----
+
+const MESSAGES_COMPTE = {
+  'delai': 'Aucun compte entendu',
+  'micro-refuse': 'Autorise le micro dans les réglages de Chrome pour utiliser le compte',
+  'micro-indisponible': 'Micro indisponible'
+};
+let minuteurMessageCompte = null;
+
+function masquerMessageCompte() {
+  clearTimeout(minuteurMessageCompte);
+  const message = document.getElementById('messageCompte');
+  if (message) {
+    message.remove();
+  }
+}
+
+function afficherMessageCompte(texte) {
+  masquerMessageCompte();
+  const message = document.createElement('div');
+  message.id = 'messageCompte';
+  message.setAttribute('role', 'status');
+  message.textContent = texte;
+  message.addEventListener('click', masquerMessageCompte);
+  document.getElementById('conteneur').append(message);
+  minuteurMessageCompte = setTimeout(masquerMessageCompte, 6000);
 }
 
 // ----- Écoute -----
@@ -421,20 +488,33 @@ function attendreCompte() {
     return;
   }
   fermerPanneaux();
+  masquerMessageCompte();
   if (lectureEnCours) {
     api.pause(); // la position reste là où on en était
+  }
+  // Jamais calibré : on le propose une fois (on peut passer)
+  if (latenceCalibreeMs() === null && !calibragePasse) {
+    ouvrirCalibrage(true);
+    return;
   }
   mesureDepartCompte = indexMesureALaPosition(api.tickPosition);
   activerSonLecteur();
   ecouteCompteActive = true;
   afficherBandeauCompte(true);
-  const reglages = lireReglages();
-  const sensibilite = Number(reglages.sensibiliteCompte);
+  const calibree = latenceCalibreeMs();
+  let microPret = false;
   demarrerEcouteCompte({
-    sensibilite: Number.isFinite(sensibilite) ? sensibilite : 50,
+    sensibilite: sensibiliteCompte(),
     delaiMaxMs: 20000,
-    latenceEntreeMs: estimerLatenceEntreeMs()
+    // Calibré : on retire tout l'aller-retour (la sortie n'est alors plus retirée au lancement)
+    latenceEntreeMs: calibree !== null ? calibree : estimerLatenceEntreeMs()
   }, {
+    surNiveau: () => {
+      if (!microPret) {
+        microPret = true;
+        texteBandeauCompte('Compte 4 coups…');
+      }
+    },
     surCoup: (numero) => allumerVoyants(numero),
     surCompteValide: lancerAuCompte,
     surAbandon: surAbandonCompte
@@ -444,13 +524,8 @@ function attendreCompte() {
 function surAbandonCompte(raison) {
   ecouteCompteActive = false;
   afficherBandeauCompte(false);
-  const messages = {
-    'delai': 'Aucun compte entendu',
-    'micro-refuse': 'Micro refusé',
-    'micro-indisponible': 'Micro indisponible'
-  };
-  if (messages[raison]) {
-    afficherMessageBibliotheque(messages[raison]);
+  if (MESSAGES_COMPTE[raison]) {
+    afficherMessageCompte(MESSAGES_COMPTE[raison]);
   }
 }
 
@@ -462,6 +537,9 @@ function annulerCompteEnCours() {
     lancementCompte = null;
     afficherBandeauCompte(false);
     retablirTempoOrigine();
+  }
+  if (minuteursDepartVisuel.length) {
+    afficherBandeauCompte(false);
   }
   if (ecouteCompteActive) {
     arreterEcouteCompte(); // rappelle surAbandonCompte('annule')
@@ -488,14 +566,17 @@ function lancerAuCompte(resultat) {
   afficherTempoCompte(Math.round(tempoFichier * vitesse));
 
   const decalageReglage = Number(lireReglages().decalageCompteMs) || 0;
-  const sortie = latenceSortieMs();
+  const calibree = latenceCalibreeMs() !== null;
+  // Calibré : la latence de sortie est déjà comprise dans l'instant du dernier coup
+  const sortie = calibree ? 0 : latenceSortieMs();
+  const retardEcoute = calibree ? latenceSortieMs() : 0; // pour le voyant vert et la vibration
   const cible = resultat.instantDernierCoup + resultat.intervalleMs; // instant visé pour le 1er temps
   const prevu = { cible: cible, sortie: sortie, decalageReglage: decalageReglage };
   const tache = programmerAuMoment(cible - sortie - delaiDemarrageMs - decalageReglage, () => {
     lancementCompte = null;
     const appel = performance.now();
     api.play();
-    afficherBandeauCompte(false);
+    signalerDepart(prevu.cible - prevu.decalageReglage + retardEcoute);
     mesureDepart = {
       appel: appel,
       cible: prevu.cible - prevu.decalageReglage,
@@ -553,9 +634,371 @@ function terminerMesureDepart() {
     + ' ms, latence de sortie ' + Math.round(suivi.sortie) + ' ms');
 }
 
+function sensibiliteCompte() {
+  const valeur = Number(lireReglages().sensibiliteCompte);
+  return Number.isFinite(valeur) ? valeur : 50;
+}
+
+// ----- Calibrage : aller-retour haut-parleur + micro -----
+
+const CLICS_CALIBRAGE = 8;
+const INTERVALLE_CALIBRAGE_MS = 600; // 100 BPM
+const SENSIBILITE_CALIBRAGE = 40; // peu sensible : les baguettes sont proches, le clic de l'app doit être ignoré
+
+let calibrage = null; // mesure en cours : { minuteurs, sons, contexte, ecoute }
+let calibragePasse = false; // vrai : « Passer » touché, on ne repropose pas pendant cette session
+let calibrageAvantCompte = false; // vrai : écran ouvert par le bouton baguettes
+let contexteDeSecours = null; // seulement si le contexte audio d'alphaTab est inaccessible
+
+function texteCalibrage(texte) {
+  document.getElementById('etatCalibrage').textContent = texte;
+}
+
+function ouvrirCalibrage(avantCompte) {
+  annulerCompteEnCours();
+  fermerPanneaux();
+  calibrageAvantCompte = avantCompte;
+  const actuel = latenceCalibreeMs();
+  texteCalibrage(actuel === null ? '' : 'Valeur actuelle : ' + actuel + ' ms');
+  document.getElementById('boutonCommencerCalibrage').textContent = actuel === null ? 'Commencer' : 'Recommencer';
+  document.getElementById('boutonCommencerCalibrage').disabled = false;
+  document.getElementById('boutonPasserCalibrage').textContent = avantCompte ? 'Passer' : 'Fermer';
+  document.getElementById('ecranCalibrage').hidden = false;
+}
+
+// Coupe les clics, les minuteurs et le micro
+function arreterCalibrage() {
+  const mesure = calibrage;
+  if (!mesure) {
+    return;
+  }
+  calibrage = null;
+  mesure.minuteurs.forEach(clearTimeout);
+  mesure.sons.forEach((son) => {
+    try {
+      son.stop();
+      son.disconnect();
+    } catch (erreur) {
+      // déjà arrêté
+    }
+  });
+  if (mesure.ecoute) {
+    arreterEcouteCompte();
+  }
+}
+
+function fermerCalibrage() {
+  arreterCalibrage();
+  document.getElementById('ecranCalibrage').hidden = true;
+}
+
+function finirCalibrage(texte) {
+  arreterCalibrage();
+  texteCalibrage(texte);
+  const bouton = document.getElementById('boutonCommencerCalibrage');
+  bouton.textContent = 'Recommencer';
+  bouton.disabled = false;
+}
+
+// Temps d'un contexte audio (s) → horloge performance.now() (même calcul que compte.js)
+function instantDuContexte(contexte, temps) {
+  const repere = contexte.getOutputTimestamp ? contexte.getOutputTimestamp() : null;
+  if (repere && repere.performanceTime > 0 && repere.contextTime > 0) {
+    return repere.performanceTime + (temps - repere.contextTime - (contexte.outputLatency || 0)) * 1000;
+  }
+  return performance.now() - (contexte.currentTime - temps) * 1000;
+}
+
+// Clic grave à attaque douce : audible, mais le détecteur (au-dessus de 1,5 kHz) ne le prend pas pour une baguette
+function programmerClic(contexte, temps) {
+  const son = contexte.createOscillator();
+  const volume = contexte.createGain();
+  son.frequency.value = 440;
+  volume.gain.setValueAtTime(0, temps);
+  volume.gain.linearRampToValueAtTime(0.35, temps + 0.01);
+  volume.gain.setValueAtTime(0.35, temps + 0.05);
+  volume.gain.linearRampToValueAtTime(0, temps + 0.08);
+  son.connect(volume);
+  volume.connect(contexte.destination);
+  son.start(temps);
+  son.stop(temps + 0.09);
+  return son;
+}
+
+async function commencerCalibrage() {
+  arreterCalibrage();
+  const mesure = { minuteurs: [], sons: [], contexte: null, ecoute: false };
+  calibrage = mesure;
+  document.getElementById('boutonCommencerCalibrage').disabled = true;
+  texteCalibrage('Préparation…');
+
+  // Les clics passent par la même sortie que la partition
+  activerSonLecteur();
+  let contexte = contexteSonLecteur();
+  if (!contexte) {
+    contexteDeSecours = contexteDeSecours || new AudioContext({ latencyHint: 'interactive' });
+    contexte = contexteDeSecours;
+  }
+  mesure.contexte = contexte;
+
+  // Autorisation du micro obtenue avant les clics (micro refermé aussitôt)
+  try {
+    await contexte.resume();
+    const flux = await navigator.mediaDevices.getUserMedia({ audio: true });
+    flux.getTracks().forEach((piste) => piste.stop());
+  } catch (erreur) {
+    if (calibrage === mesure) {
+      const refuse = erreur && (erreur.name === 'NotAllowedError' || erreur.name === 'SecurityError');
+      finirCalibrage(MESSAGES_COMPTE[refuse ? 'micro-refuse' : 'micro-indisponible']);
+    }
+    return;
+  }
+  if (calibrage !== mesure) {
+    return; // écran fermé entre-temps
+  }
+
+  const premier = contexte.currentTime + 1;
+  for (let i = 0; i < CLICS_CALIBRAGE; i++) {
+    const temps = premier + (i * INTERVALLE_CALIBRAGE_MS) / 1000;
+    mesure.sons.push(programmerClic(contexte, temps));
+    mesure.minuteurs.push(setTimeout(() => {
+      const reconnus = mesure.coups ? ' – coups : ' + mesure.coups + ' / 4' : '';
+      mesure.numeroClic = i + 1;
+      texteCalibrage((i < 2 ? 'Écoute… ' : 'Tape ! ') + (i + 1) + ' / ' + CLICS_CALIBRAGE + reconnus);
+    }, 1000 + i * INTERVALLE_CALIBRAGE_MS));
+  }
+  // Écoute ouverte juste après le 2e clic : les 2 premiers coups ne comptent pas
+  mesure.minuteurs.push(setTimeout(() => ecouterCalibrage(mesure, premier), 1000 + INTERVALLE_CALIBRAGE_MS + 150));
+}
+
+function ecouterCalibrage(mesure, premier) {
+  mesure.ecoute = true;
+  demarrerEcouteCompte({
+    sensibilite: SENSIBILITE_CALIBRAGE,
+    delaiMaxMs: (CLICS_CALIBRAGE - 2) * INTERVALLE_CALIBRAGE_MS + 800,
+    latenceEntreeMs: 0 // on veut l'instant brut
+  }, {
+    surCoup: (numero) => {
+      mesure.coups = numero;
+      texteCalibrage('Tape ! ' + mesure.numeroClic + ' / ' + CLICS_CALIBRAGE + ' – coups : ' + numero + ' / 4');
+    },
+    surCompteValide: (resultat) => {
+      mesure.ecoute = false;
+      if (calibrage !== mesure) {
+        return;
+      }
+      enregistrerCalibrage(resultat, instantDuContexte(mesure.contexte, premier));
+    },
+    surAbandon: (raison) => {
+      mesure.ecoute = false;
+      if (calibrage !== mesure) {
+        return;
+      }
+      finirCalibrage(raison === 'delai' || raison === 'annule'
+        ? '4 coups réguliers non reconnus. Tape plus fort, près du téléphone.'
+        : MESSAGES_COMPTE[raison]);
+    }
+  });
+}
+
+// Écart moyen entre les 4 coups entendus et les clics joués
+function enregistrerCalibrage(resultat, instantPremierClic) {
+  const periode = INTERVALLE_CALIBRAGE_MS;
+  if (Math.abs(resultat.intervalleMs - periode) > periode * 0.05) {
+    finirCalibrage('Coups pas calés sur les clics. Recommence.');
+    return;
+  }
+  // Moyenne des 4 coups (compte.js donne le 4e instant ajusté : moyenne + 1,5 intervalle)
+  const moyenne = resultat.instantDernierCoup - 1.5 * resultat.intervalleMs;
+  // Peu importe lesquels des clics 3 à 8 ont été suivis : le reste de la division par la période donne le retard
+  let ecart = (moyenne - 1.5 * periode - instantPremierClic) % periode;
+  ecart = (ecart + periode) % periode;
+  if (ecart > periode * 0.75) {
+    ecart -= periode; // plage admise : un peu en avance jusqu'à 450 ms de retard
+  }
+  if (ecart < -60) {
+    finirCalibrage('Mesure incohérente. Tape bien en même temps que les clics.');
+    return;
+  }
+  const valeur = Math.max(0, Math.round(ecart));
+  enregistrerReglage('latenceAllerRetourMs', valeur);
+  finirCalibrage('Retard mesuré : ' + valeur + ' ms');
+  document.getElementById('boutonPasserCalibrage').textContent = 'Fermer';
+  calibrageAvantCompte = false;
+}
+
+// « Passer » (avant un compte : on enchaîne sur l'écoute) ou « Fermer »
+function passerCalibrage() {
+  const enchainer = calibrageAvantCompte;
+  calibrageAvantCompte = false;
+  fermerCalibrage();
+  if (enchainer) {
+    calibragePasse = true;
+    attendreCompte();
+  }
+}
+
+// ----- Panneau de réglages et test du micro -----
+
+const DUREE_TEST_MICRO_MS = 60000;
+const DECALAGE_MAX_MS = 150;
+const DECALAGE_PAS_MS = 5;
+
+let testMicro = null; // test en cours (objet unique : ignore les rappels d'un ancien test)
+
+function arreterTestMicro() {
+  if (!testMicro) {
+    return;
+  }
+  testMicro = null;
+  arreterEcouteCompte();
+  viderVumetre();
+}
+
+function viderVumetre() {
+  document.getElementById('niveauVumetre').style.width = '0';
+  document.getElementById('seuilVumetre').hidden = true;
+}
+
+function texteTestMicro(texte) {
+  document.getElementById('etatTestMicro').textContent = texte;
+}
+
+// Écoute « à blanc » : vumètre + seuil, et indique si 4 coups seraient reconnus (rien ne démarre)
+function demarrerTestMicro(message) {
+  arreterTestMicro();
+  const test = { fin: performance.now() + DUREE_TEST_MICRO_MS };
+  testMicro = test;
+  document.getElementById('boutonRelancerMicro').hidden = true;
+  texteTestMicro(message || 'Trait rouge = seuil. Le bruit doit rester à sa gauche.');
+  ecouterTest(test);
+}
+
+function ecouterTest(test) {
+  demarrerEcouteCompte({
+    sensibilite: sensibiliteCompte(),
+    delaiMaxMs: Math.max(1000, test.fin - performance.now())
+  }, {
+    surNiveau: (niveau, seuil) => {
+      if (testMicro !== test) {
+        return;
+      }
+      document.getElementById('niveauVumetre').style.width = (niveau * 100) + '%';
+      const trait = document.getElementById('seuilVumetre');
+      trait.style.left = 'calc(' + (seuil * 100) + '% - 1px)';
+      trait.hidden = false;
+    },
+    surCoup: (numero) => {
+      // le « Compte reconnu » reste lisible 2,5 s
+      if (testMicro === test && performance.now() > (test.reconnuJusqua || 0)) {
+        texteTestMicro('Coups entendus : ' + numero + ' / 4');
+      }
+    },
+    surCompteValide: (resultat) => {
+      if (testMicro !== test) {
+        return;
+      }
+      test.reconnuJusqua = performance.now() + 2500;
+      texteTestMicro('✔ Compte reconnu à ' + Math.round(resultat.tempoBpm) + ' BPM');
+      if (performance.now() < test.fin - 1000) {
+        ecouterTest(test);
+      } else {
+        terminerTestMicro('');
+      }
+    },
+    surAbandon: (raison) => {
+      if (testMicro === test) {
+        terminerTestMicro(raison === 'delai' ? 'Micro coupé.' : MESSAGES_COMPTE[raison] || '');
+      }
+    }
+  });
+}
+
+function terminerTestMicro(texte) {
+  testMicro = null;
+  viderVumetre();
+  if (texte) {
+    texteTestMicro(texte);
+  }
+  document.getElementById('boutonRelancerMicro').hidden = false;
+}
+
+function afficherDecalage() {
+  const decalage = Number(lireReglages().decalageCompteMs) || 0;
+  let texte = 'aucune correction';
+  if (decalage !== 0) {
+    texte = 'départ ' + Math.abs(decalage) + ' ms plus ' + (decalage > 0 ? 'tôt' : 'tard');
+  }
+  document.getElementById('valeurDecalage').textContent = texte;
+  document.getElementById('boutonPartTropTot').disabled = decalage <= -DECALAGE_MAX_MS;
+  document.getElementById('boutonPartTropTard').disabled = decalage >= DECALAGE_MAX_MS;
+}
+
+// decalageCompteMs positif = la partition part plus tôt
+function changerDecalage(pas) {
+  const actuel = Number(lireReglages().decalageCompteMs) || 0;
+  enregistrerReglage('decalageCompteMs', Math.min(DECALAGE_MAX_MS, Math.max(-DECALAGE_MAX_MS, actuel + pas)));
+  afficherDecalage();
+}
+
+function basculerReglagesCompte() {
+  annulerCompteEnCours();
+  masquerMessageCompte();
+  basculerPanneau('panneauCompte');
+  if (document.getElementById('panneauCompte').hidden) {
+    return;
+  }
+  if (lectureEnCours) {
+    api.pause(); // le micro n'écoute pas pendant la lecture
+  }
+  document.getElementById('sensibiliteCompte').value = sensibiliteCompte();
+  document.getElementById('valeurSensibilite').textContent = sensibiliteCompte();
+  document.getElementById('vibrationCompte').checked = !!lireReglages().vibrationCompte;
+  const latence = latenceCalibreeMs();
+  document.getElementById('valeurCalibrage').textContent = latence === null
+    ? 'Calibrage jamais fait'
+    : 'Retard calibré : ' + latence + ' ms';
+  afficherDecalage();
+  demarrerTestMicro();
+}
+
 function initialiserCompte() {
   document.getElementById('boutonCompte').addEventListener('click', attendreCompte);
   document.getElementById('boutonAnnulerCompte').addEventListener('click', annulerCompteEnCours);
+  document.getElementById('boutonTempoOrigine').addEventListener('click', retablirTempoOrigine);
+
+  document.getElementById('boutonCommencerCalibrage').addEventListener('click', commencerCalibrage);
+  document.getElementById('boutonPasserCalibrage').addEventListener('click', passerCalibrage);
+
+  document.getElementById('boutonReglagesCompte').addEventListener('click', basculerReglagesCompte);
+  const curseur = document.getElementById('sensibiliteCompte');
+  curseur.addEventListener('input', () => {
+    document.getElementById('valeurSensibilite').textContent = curseur.value;
+    enregistrerReglage('sensibiliteCompte', Number(curseur.value));
+  });
+  curseur.addEventListener('change', () => demarrerTestMicro()); // le micro repart avec la nouvelle valeur
+  document.getElementById('boutonRelancerMicro').addEventListener('click', () => demarrerTestMicro());
+  document.getElementById('boutonPartTropTot').addEventListener('click', () => changerDecalage(-DECALAGE_PAS_MS));
+  document.getElementById('boutonPartTropTard').addEventListener('click', () => changerDecalage(DECALAGE_PAS_MS));
+  document.getElementById('vibrationCompte').addEventListener('change', (evenement) => {
+    enregistrerReglage('vibrationCompte', evenement.target.checked);
+  });
+  document.getElementById('boutonRefaireCalibrage').addEventListener('click', () => {
+    if (lectureEnCours) {
+      api.pause();
+    }
+    ouvrirCalibrage(false);
+  });
+
+  // App en arrière-plan : le micro est coupé et rien ne démarre tout seul
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') {
+      annulerCompteEnCours();
+      if (testMicro || calibrage) {
+        fermerPanneaux();
+      }
+    }
+  });
 }
 
 // ---------- Zoom ----------
@@ -769,6 +1212,9 @@ function initialiserPincement() {
 // ---------- Panneaux (métronome, mixage) ----------
 
 function fermerPanneaux() {
+  fermerCalibrage();
+  arreterTestMicro();
+  document.getElementById('panneauCompte').hidden = true;
   document.getElementById('panneauMetronome').hidden = true;
   document.getElementById('panneauMixage').hidden = true;
 }

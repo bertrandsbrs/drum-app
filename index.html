@@ -1,4 +1,4 @@
-<!-- Version : Lot E – 07/12/2026 -->
+<!-- Version : Lot F – 08/12/2026 -->
 <!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -16,9 +16,14 @@
       <button id="boutonOuvrir" type="button">Importer</button>
       <button id="boutonLecture" type="button" aria-label="Lecture / pause" disabled><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path id="iconeLecture" d="M8 5v14l11-7z"/></svg></button>
       <button id="boutonStop" type="button" aria-label="Retour au début" disabled><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M6 6h12v12H6z"/></svg></button>
-      <button id="boutonCompte" type="button" aria-label="Attendre le compte des baguettes" aria-pressed="false" disabled><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 3l13 15M19 3L6 18"/><circle cx="18.6" cy="19.4" r="1.6" fill="currentColor" stroke="none"/><circle cx="5.4" cy="19.4" r="1.6" fill="currentColor" stroke="none"/></svg></button>
-      <button id="boutonMetronome" type="button" aria-label="Métronome" aria-pressed="false">🔔</button>
-      <button id="boutonVolumeClic" type="button" aria-label="Volume du clic">▾</button>
+      <span class="groupeBoutons">
+        <button id="boutonCompte" type="button" aria-label="Attendre le compte des baguettes" aria-pressed="false" disabled><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 3l13 15M19 3L6 18"/><circle cx="18.6" cy="19.4" r="1.6" fill="currentColor" stroke="none"/><circle cx="5.4" cy="19.4" r="1.6" fill="currentColor" stroke="none"/></svg></button>
+        <button id="boutonReglagesCompte" type="button" aria-label="Réglages du compte" disabled>▾</button>
+      </span>
+      <span class="groupeBoutons">
+        <button id="boutonMetronome" type="button" aria-label="Métronome" aria-pressed="false">🔔</button>
+        <button id="boutonVolumeClic" type="button" aria-label="Volume du clic">▾</button>
+      </span>
       <button id="boutonMixage" type="button" aria-label="Mixage des instruments" disabled>Mixage</button>
       <span class="groupeZoom">
         <button id="boutonZoomMoins" type="button" aria-label="Réduire le zoom">−</button>
@@ -50,6 +55,19 @@
       <button id="boutonAnnulerCompte" type="button">Annuler</button>
     </div>
 
+    <button id="boutonTempoOrigine" type="button" hidden>Tempo d'origine</button>
+
+    <section id="ecranCalibrage" aria-label="Calibrage du compte" hidden>
+      <h2>Calibrage</h2>
+      <p>L'app joue 8 clics. Écoute les 2 premiers, puis tape tes baguettes <strong>en même temps</strong> que les suivants, jusqu'à la fin.</p>
+      <p>Au calme, avec la même sortie son qu'en répétition.</p>
+      <p id="etatCalibrage" role="status"></p>
+      <div class="boutonsRapides">
+        <button id="boutonCommencerCalibrage" type="button">Commencer</button>
+        <button id="boutonPasserCalibrage" type="button">Passer</button>
+      </div>
+    </section>
+
     <section id="ecranBibliotheque" aria-label="Bibliothèque des morceaux">
       <div class="enteteBibliotheque">
         <h1>Bibliothèque</h1>
@@ -62,6 +80,22 @@
     <section id="panneauMetronome" class="panneau" hidden>
       <label for="volumeMetronome">Volume du clic : <span id="valeurVolumeMetronome">80 %</span></label>
       <input id="volumeMetronome" type="range" min="0" max="100" step="5" value="80">
+    </section>
+
+    <section id="panneauCompte" class="panneau" hidden>
+      <label for="sensibiliteCompte">Sensibilité : <span id="valeurSensibilite">50</span></label>
+      <input id="sensibiliteCompte" type="range" min="0" max="100" step="5" value="50">
+      <div id="vumetre" aria-label="Niveau du micro et seuil de détection"><div id="niveauVumetre"></div><div id="seuilVumetre" hidden></div></div>
+      <p id="etatTestMicro" class="aide"></p>
+      <button id="boutonRelancerMicro" type="button" hidden>Relancer le micro</button>
+      <p class="titreReglage">Calage : <span id="valeurDecalage"></span></p>
+      <div class="boutonsRapides">
+        <button id="boutonPartTropTot" type="button">Part trop tôt</button>
+        <button id="boutonPartTropTard" type="button">Part trop tard</button>
+      </div>
+      <label class="lignePiste"><span>Vibration au départ</span><input id="vibrationCompte" type="checkbox"></label>
+      <p id="valeurCalibrage" class="aide"></p>
+      <button id="boutonRefaireCalibrage" type="button">Refaire le calibrage</button>
     </section>
 
     <section id="panneauMixage" class="panneau" hidden>
