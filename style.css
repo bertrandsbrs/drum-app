@@ -1,4 +1,4 @@
-/* Version : Lot G – 08/12/2026 */
+/* Version : Lot H – 08/12/2026 */
 
 * {
   box-sizing: border-box;
@@ -650,6 +650,7 @@ body.pleinEcran:not(.barreVisible) #barreOutils {
   display: flex;
   align-items: center;
   gap: 8px;
+  width: max-content;
   max-width: calc(100% - 16px);
   padding: 4px 14px 4px 4px;
   white-space: nowrap;
@@ -692,4 +693,224 @@ body.pleinEcran:not(.barreVisible) #barreOutils {
   content: "";
   display: block;
   height: 80px;
+}
+
+/* ---------- Sections colorées (Lot H) ---------- */
+
+/* Calques dans la partition : fonds sous le curseur jaune, noms sous les notes */
+#fondsSections,
+#nomsSections,
+#selectionSections {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+}
+
+#fondsSections,
+#nomsSections {
+  z-index: 0;
+}
+
+#selectionSections {
+  z-index: 2;
+}
+
+.fondSection,
+.mesureChoisie,
+.nomSection {
+  position: absolute;
+}
+
+.mesureChoisie {
+  background: rgba(10, 99, 201, 0.18);
+  border: 2px solid #0a63c9;
+}
+
+.nomSection {
+  height: 14px;
+  padding: 0 4px;
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  border-radius: 3px;
+}
+
+.nomSection.suite {
+  font-weight: 400;
+  opacity: 0.65;
+}
+
+#voileSections {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+}
+
+/* Plan du morceau : 12 px visibles (la partition commence dessous), 32 px sous le doigt */
+#planMorceau {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 32px;
+  z-index: 1400;
+  pointer-events: none;
+}
+
+#planMorceau[hidden] {
+  display: none;
+}
+
+#conteneur.avecPlan #zonePartition {
+  top: 12px;
+}
+
+#blocsPlan {
+  display: flex;
+  height: 32px;
+}
+
+.blocPlan {
+  flex-basis: 0;
+  min-width: 0;
+  height: 32px;
+  padding: 0;
+  border: none;
+  background: linear-gradient(var(--couleur) 0 12px, transparent 12px);
+  box-shadow: none;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+button.blocPlan {
+  border-right: 1px solid transparent;
+  background-clip: padding-box;
+}
+
+.blocPlan.vide {
+  --couleur: #eceef2;
+  pointer-events: none;
+}
+
+#reperePlan {
+  position: absolute;
+  top: 0;
+  width: 3px;
+  height: 14px;
+  margin-left: -1px;
+  background: #111111;
+  box-shadow: 0 0 0 1px #ffffff;
+}
+
+/* Bandeau d'édition : au-dessus de la partition, sans la recouvrir */
+#bandeauSections {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 6px 4px 10px;
+  color: #ffffff;
+  background: #1c1c1e;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+#bandeauSections[hidden] {
+  display: none;
+}
+
+#bandeauSections button,
+#feuilleSection button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 10px;
+  font: inherit;
+  font-weight: 600;
+  color: #ffffff;
+  background: #0a63c9;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+#bandeauSections button {
+  flex: 0 0 auto; /* « Terminer » garde sa largeur quand la consigne passe à la ligne */
+}
+
+#feuilleSection {
+  position: absolute;
+  left: 50%;
+  bottom: 6px;
+  transform: translateX(-50%);
+  z-index: 1450;
+  width: min(480px, calc(100% - 12px));
+  max-height: calc(100% - 12px);
+  overflow: auto;
+  padding: 10px;
+  background: #ffffff;
+  border: 1px solid #c7c7cc;
+  border-radius: 12px;
+  box-shadow: 0 -2px 16px rgba(0, 0, 0, 0.3);
+}
+
+#feuilleSection[hidden],
+.saisieAutre[hidden] {
+  display: none;
+}
+
+.titreFeuille {
+  margin: 0 0 8px;
+  font-weight: 700;
+}
+
+.grilleTypes {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+@media (orientation: landscape) {
+  .grilleTypes {
+    grid-template-columns: repeat(5, 1fr);
+  }
+}
+
+#feuilleSection .boutonType {
+  padding: 0 4px;
+  border: 2px solid;
+}
+
+#feuilleSection .boutonType.actuel {
+  outline: 3px solid #111111;
+}
+
+.saisieAutre {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.saisieAutre input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 8px;
+  font: inherit;
+}
+
+.actionsFeuille {
+  display: flex;
+  gap: 8px;
+}
+
+#feuilleSection .boutonSimple.gris {
+  background: #6b7280;
+}
+
+#feuilleSection .boutonSimple.rouge {
+  background: #c62828;
 }

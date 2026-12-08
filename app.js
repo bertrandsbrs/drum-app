@@ -1,4 +1,4 @@
-// Version : Lot G – 08/12/2026
+// Version : Lot H – 08/12/2026
 
 let api = null;
 let nomFichierCourant = '';
@@ -107,6 +107,8 @@ function initialiserLecteur() {
 
   api.scoreLoaded.on(surMorceauCharge);
   api.renderFinished.on(surAffichageTermine);
+  // Les positions des mesures ne sont à jour qu'à cet instant (pas à renderFinished)
+  api.postRenderFinished.on(surPositionsMesuresPretes);
   api.error.on(surErreur);
 
   // Lecture
@@ -171,7 +173,16 @@ function surAffichageTermine() {
   masquerMessage();
 }
 
+function surPositionsMesuresPretes() {
+  if (batterieAffichee) {
+    dessinerSections();
+  }
+}
+
 function surErreur() {
+  quitterEditionSections();
+  definirSections([]);
+  effacerDessinSections();
   annulerImportCourant();
   batterieAffichee = false;
   lecteurPret = false;
@@ -190,6 +201,9 @@ function chargerMorceau(arrayBuffer, nomFichier) {
   lecteurPret = false;
   annulerCompteEnCours();
   retablirTempoOrigine();
+  quitterEditionSections();
+  definirSections([]);
+  effacerDessinSections();
   try {
     api.stop();
   } catch (erreur) {
@@ -209,7 +223,10 @@ function chargerMorceau(arrayBuffer, nomFichier) {
 // ---------- Lecture : boutons, curseur, position ----------
 
 function majBoutonsLecture() {
-  const actif = lecteurPret && batterieAffichee;
+  // Pendant l'édition des sections, la lecture et le compte sont indisponibles
+  const actif = lecteurPret && batterieAffichee && !editionSectionsActive();
+  // Les sections sont rangées avec le morceau : il faut une fiche dans la bibliothèque
+  document.getElementById('boutonSections').disabled = !(batterieAffichee && idMorceauCourant);
   document.getElementById('boutonLecture').disabled = !actif;
   document.getElementById('boutonStop').disabled = !actif;
   document.getElementById('boutonCompte').disabled = !actif;
@@ -249,6 +266,7 @@ function surEtatLecteur(evenement) {
   document.getElementById('iconeLecture').setAttribute('d', enLecture ? ICONE_PAUSE : ICONE_LECTURE);
   if (evenement.stopped) {
     afficherPositionMesure(1);
+    majPositionSections(0, 0);
     if (tempoCompteActif) {
       vitesseAReinitialiser = true; // tempo compté gardé jusqu'au prochain lancement normal
     }
@@ -272,6 +290,7 @@ function surPositionChangee(evenement) {
     const debut = mesures[i].start;
     if (evenement.currentTick >= debut && evenement.currentTick < debut + mesures[i].calculateDuration()) {
       afficherPositionMesure(i + 1);
+      majPositionSections(i, (evenement.currentTick - debut) / mesures[i].calculateDuration());
       return;
     }
   }
@@ -1279,6 +1298,51 @@ function initialiserMenu() {
   });
 }
 
+// ---------- Sections : lien entre la partition (sections.js) et la bibliothèque ----------
+
+function ouvrirEditionSections() {
+  if (!batterieAffichee || !idMorceauCourant) {
+    return;
+  }
+  annulerCompteEnCours();
+  fermerPanneaux();
+  if (lectureEnCours) {
+    api.pause();
+  }
+  commencerEditionSections();
+  majBoutonsLecture();
+}
+
+function sauverSections(sections) {
+  if (!idMorceauCourant) {
+    return;
+  }
+  enregistrerSections(idMorceauCourant, sections)
+    .catch(() => afficherMessageBibliotheque('Sections non enregistrées'));
+}
+
+// Toucher un bloc du plan : la lecture va au début de la section et l'écran y défile
+function allerALaSection(section) {
+  const mesure = api.score && api.score.masterBars[section.debut];
+  if (!mesure) {
+    return;
+  }
+  annulerCompteEnCours();
+  api.tickPosition = mesure.start;
+  afficherPositionMesure(section.debut + 1);
+  majPositionSections(section.debut, 0);
+  recalerSurCurseur(120);
+}
+
+function initialiserLienSections() {
+  initialiserSections({
+    surChangement: sauverSections,
+    surChoixSection: allerALaSection,
+    surFinEdition: majBoutonsLecture
+  });
+  document.getElementById('boutonSections').addEventListener('click', ouvrirEditionSections);
+}
+
 // ---------- Lecture en plein écran ----------
 
 const DUREE_BARRE_MS = 3000;
@@ -1486,6 +1550,7 @@ function initialiserCommandes() {
   initialiserMenu();
   initialiserPleinEcran();
   initialiserDefilement();
+  initialiserLienSections();
 }
 
 // ---------- Ouverture d'un fichier ----------
@@ -1554,6 +1619,7 @@ function bibliothequeVisible() {
 
 function afficherBibliotheque() {
   fermerPanneaux();
+  quitterEditionSections();
   try {
     arreterLecture();
   } catch (erreur) {
@@ -1644,6 +1710,7 @@ async function ouvrirMorceauBibliotheque(id) {
     idImportEnCours = null;
     masquerBibliotheque();
     chargerMorceau(morceau.fichier, morceau.nomFichier);
+    definirSections(morceau.sections); // dessinées à la fin du rendu
   } catch (erreur) {
     afficherMessageBibliotheque('Impossible de lire ce morceau');
   }
@@ -1655,6 +1722,9 @@ async function supprimerMorceauConfirme(id) {
     await supprimerMorceau(id);
     if (idMorceauCourant === id) {
       idMorceauCourant = null;
+      definirSections([]);
+      effacerDessinSections();
+      majBoutonsLecture();
     }
   } catch (erreur) {
     afficherMessageBibliotheque('Suppression impossible');

@@ -1,7 +1,8 @@
-// Version : Lot D – 07/12/2026
+// Version : Lot H – 08/12/2026
 
 // Bibliothèque des morceaux importés : IndexedDB, base « drumapp », magasin « morceaux ».
-// Champs d'un morceau (dans l'ordre) : id, titre, artiste, nomFichier, dateImport (ISO), fichier (ArrayBuffer).
+// Champs d'un morceau (dans l'ordre) : id, titre, artiste, nomFichier, dateImport (ISO), fichier (ArrayBuffer),
+// sections (tableau, absent = aucune section).
 
 const NOM_BASE = 'drumapp';
 const VERSION_BASE = 1;
@@ -105,6 +106,20 @@ function mettreAJourMorceau(id, titre, artiste) {
       if (morceau && (morceau.titre !== titre || morceau.artiste !== artiste)) {
         morceau.titre = titre;
         morceau.artiste = artiste;
+        magasin.put(morceau);
+      }
+    };
+  });
+}
+
+// Remplace les sections d'un morceau, sans toucher aux autres champs
+function enregistrerSections(id, sections) {
+  return dansMagasin('readwrite', (magasin) => {
+    const lecture = magasin.get(id);
+    lecture.onsuccess = () => {
+      const morceau = lecture.result;
+      if (morceau) {
+        morceau.sections = sections;
         magasin.put(morceau);
       }
     };
