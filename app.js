@@ -1,8 +1,13 @@
-// Version : Lot H – 08/12/2026
+// Version : Lot I – 08/12/2026
 
 let api = null;
 let nomFichierCourant = '';
-let batterieAffichee = false; // vrai si la partition affichée est une batterie
+let partitionAffichee = false; // vrai si une partition est affichée (quelle que soit la piste)
+let pisteAffichee = null; // piste alphaTab dessinée
+let notationChoisie = 'fichier'; // 'fichier' | 'partition' | 'tablature' | 'lesdeux'
+let affichageMemorise = null; // { piste, notation } lus dans la fiche du morceau à ouvrir
+let titreCourant = ''; // titre (et artiste) du morceau ouvert
+let recalageApresPiste = false; // vrai : après le rendu, on ramène l'écran sur le curseur
 let lecteurPret = false; // vrai quand le son et le morceau sont prêts à jouer
 let pisteBatterieCourante = null;
 let nombreMesures = 0;
@@ -26,7 +31,7 @@ function definirChargement(actif) {
   document.getElementById('indicateurChargement').hidden = !actif;
 }
 
-// Cache la partition (utile pour ne pas laisser l'ancienne ou une piste non-batterie)
+// Cache la partition (utile pour ne pas laisser l'ancienne après un fichier illisible)
 function definirPartitionVisible(visible) {
   document.getElementById('zonePartition').classList.toggle('cachee', !visible);
 }
@@ -134,11 +139,8 @@ function surMorceauCharge(score) {
   // Titre et artiste, sinon nom du fichier
   const titre = (score.title || '').trim();
   const artiste = (score.artist || '').trim();
-  if (titre && artiste) {
-    afficherTitre(titre + ' – ' + artiste);
-  } else {
-    afficherTitre(titre || nomFichierCourant);
-  }
+  titreCourant = titre && artiste ? titre + ' – ' + artiste : titre || nomFichierCourant;
+  afficherTitre(titreCourant);
   mettreAJourFicheCourante(titre || nomSansExtension(nomFichierCourant), artiste);
 
   const pisteBatterie = trouverPisteBatterie(score);
@@ -146,18 +148,22 @@ function surMorceauCharge(score) {
   nombreMesures = score.masterBars.length;
   construirePanneauMixage(score);
   afficherPositionMesure(1);
-  if (!pisteBatterie) {
-    batterieAffichee = false;
+  if (score.tracks.length === 0) {
+    partitionAffichee = false;
     majBoutonsLecture();
     definirChargement(false);
     definirPartitionVisible(false);
-    afficherMessage('Aucune piste batterie dans ce fichier');
+    afficherMessage('Aucune piste dans ce fichier');
     return;
   }
-  batterieAffichee = true;
+  // Piste et notation mémorisées avec le morceau, sinon batterie, sinon 1re piste
+  const memorise = affichageMemorise || {};
+  pisteAffichee = score.tracks[memorise.piste] || pisteBatterie || score.tracks[0];
+  notationChoisie = notationValide(memorise.notation);
+  partitionAffichee = true;
   majBoutonsLecture();
   definirPartitionVisible(true);
-  api.renderTracks([pisteBatterie]);
+  dessinerPisteAffichee();
 }
 
 function surAffichageTermine() {
@@ -166,16 +172,20 @@ function surAffichageTermine() {
   if (lectureEnCours) {
     recalerSurCurseur(150); // zoom ou rotation pendant la lecture : la mesure en cours reste visible
   }
-  if (!batterieAffichee) {
-    return; // on garde le message « Aucune piste batterie »
+  if (!partitionAffichee) {
+    return; // on garde le message d'erreur
   }
   definirChargement(false);
   masquerMessage();
 }
 
 function surPositionsMesuresPretes() {
-  if (batterieAffichee) {
+  if (partitionAffichee) {
     dessinerSections();
+  }
+  if (recalageApresPiste) {
+    recalageApresPiste = false;
+    recalerSurCurseur(100); // nouvelle piste ou notation : la mesure en cours reste à l'écran
   }
 }
 
@@ -184,7 +194,8 @@ function surErreur() {
   definirSections([]);
   effacerDessinSections();
   annulerImportCourant();
-  batterieAffichee = false;
+  partitionAffichee = false;
+  pisteAffichee = null;
   lecteurPret = false;
   majBoutonsLecture();
   masquerPositionMesure();
@@ -197,7 +208,9 @@ function surErreur() {
 
 function chargerMorceau(arrayBuffer, nomFichier) {
   nomFichierCourant = nomFichier;
-  batterieAffichee = false;
+  partitionAffichee = false;
+  pisteAffichee = null;
+  recalageApresPiste = false;
   lecteurPret = false;
   annulerCompteEnCours();
   retablirTempoOrigine();
@@ -224,9 +237,9 @@ function chargerMorceau(arrayBuffer, nomFichier) {
 
 function majBoutonsLecture() {
   // Pendant l'édition des sections, la lecture et le compte sont indisponibles
-  const actif = lecteurPret && batterieAffichee && !editionSectionsActive();
+  const actif = lecteurPret && partitionAffichee && !editionSectionsActive();
   // Les sections sont rangées avec le morceau : il faut une fiche dans la bibliothèque
-  document.getElementById('boutonSections').disabled = !(batterieAffichee && idMorceauCourant);
+  document.getElementById('boutonSections').disabled = !(partitionAffichee && idMorceauCourant);
   document.getElementById('boutonLecture').disabled = !actif;
   document.getElementById('boutonStop').disabled = !actif;
   document.getElementById('boutonCompte').disabled = !actif;
@@ -234,8 +247,9 @@ function majBoutonsLecture() {
   if (!actif) {
     annulerCompteEnCours();
   }
-  document.getElementById('boutonMixage').disabled = !batterieAffichee;
-  if (!batterieAffichee) {
+  document.getElementById('boutonMixage').disabled = !partitionAffichee;
+  document.getElementById('boutonPistes').disabled = !(partitionAffichee && choixAffichagePossible());
+  if (!partitionAffichee) {
     fermerPanneaux();
   }
 }
@@ -543,7 +557,7 @@ function attendreCompte() {
     annulerCompteEnCours();
     return;
   }
-  if (!lecteurPret || !batterieAffichee || !api.score) {
+  if (!lecteurPret || !partitionAffichee || !api.score) {
     return;
   }
   fermerPanneaux();
@@ -609,7 +623,7 @@ function annulerCompteEnCours() {
 function lancerAuCompte(resultat) {
   ecouteCompteActive = false;
   allumerVoyants(4);
-  if (!api.score || !lecteurPret || !batterieAffichee) {
+  if (!api.score || !lecteurPret || !partitionAffichee) {
     afficherBandeauCompte(false);
     return;
   }
@@ -1109,7 +1123,7 @@ function changerZoom(nouveauZoom) {
 
   api.settings.display.scale = zoomActuel / 100;
   api.updateSettings();
-  if (batterieAffichee) {
+  if (partitionAffichee) {
     api.render();
   } else {
     defilementApresZoom = null;
@@ -1174,7 +1188,7 @@ function changerModeAffichage(mode) {
   zone.scrollTop = 0;
   api.settings.display.layoutMode = layoutDuMode(nouveauMode);
   api.updateSettings();
-  if (batterieAffichee) {
+  if (partitionAffichee) {
     recalageApresMode = true;
     api.render();
   }
@@ -1278,6 +1292,7 @@ function fermerPanneaux() {
   document.getElementById('voileMenu').hidden = true;
   document.getElementById('panneauMetronome').hidden = true;
   document.getElementById('panneauMixage').hidden = true;
+  document.getElementById('panneauPistes').hidden = true;
 }
 
 // Ouvre le panneau demandé (et ferme l'autre) ; un second appui le referme
@@ -1301,7 +1316,7 @@ function initialiserMenu() {
 // ---------- Sections : lien entre la partition (sections.js) et la bibliothèque ----------
 
 function ouvrirEditionSections() {
-  if (!batterieAffichee || !idMorceauCourant) {
+  if (!partitionAffichee || !idMorceauCourant) {
     return;
   }
   annulerCompteEnCours();
@@ -1492,6 +1507,8 @@ function construirePanneauMixage(score) {
     pistes.splice(pistes.indexOf(batterie), 1);
     pistes.unshift(batterie);
   }
+  document.getElementById('boutonBatterieSeule').hidden = !batterie;
+  document.getElementById('boutonToutSaufBatterie').hidden = !batterie;
   try {
     api.changeTrackMute(score.tracks, false);
   } catch (erreur) {
@@ -1503,7 +1520,7 @@ function construirePanneauMixage(score) {
     ligne.className = 'lignePiste';
     const nom = document.createElement('span');
     const estBatterie = piste === batterie;
-    nom.textContent = (estBatterie ? '🥁 ' : '') + (piste.name || 'Piste ' + (piste.index + 1));
+    nom.textContent = (estBatterie ? '🥁 ' : '') + nomPiste(piste);
     const interrupteur = document.createElement('input');
     interrupteur.type = 'checkbox';
     interrupteur.checked = true;
@@ -1537,6 +1554,122 @@ function initialiserMixage() {
   document.getElementById('boutonToutAudible').addEventListener('click', () => appliquerMixage(() => true));
 }
 
+// ---------- Piste affichée et notation ----------
+
+// display.staveProfile et portées à montrer pour chaque choix (null = comme le fichier)
+const NOTATIONS = {
+  fichier: { profil: 'Default', portees: null },
+  partition: { profil: 'Score', portees: { partition: true, tablature: false } },
+  tablature: { profil: 'Tab', portees: { partition: false, tablature: true } },
+  lesdeux: { profil: 'ScoreTab', portees: { partition: true, tablature: true } }
+};
+const porteesDuFichier = new WeakMap(); // réglage d'origine de chaque portée
+
+function notationValide(notation) {
+  return Object.prototype.hasOwnProperty.call(NOTATIONS, notation) ? notation : 'fichier';
+}
+
+function nomPiste(piste) {
+  return (piste.name || '').trim() || 'Piste ' + (piste.index + 1);
+}
+
+function estPisteBatterie(piste) {
+  return piste.staves.length > 0 && piste.staves[0].isPercussion;
+}
+
+// Vrai pour une guitare, une basse… (le fichier donne un accordage)
+function estPisteACordes(piste) {
+  return !estPisteBatterie(piste) && piste.staves.some((portee) => portee.tuning.length > 0);
+}
+
+// Le choix a-t-il un sens pour cette piste ?
+function notationPossible(piste, notation) {
+  if (estPisteBatterie(piste)) {
+    return false;
+  }
+  return notation === 'fichier' || notation === 'partition' || estPisteACordes(piste);
+}
+
+// Rien à choisir : une seule piste, et sans cordes
+function choixAffichagePossible() {
+  const pistes = api.score ? api.score.tracks : [];
+  return pistes.length > 1 || (pistes.length === 1 && estPisteACordes(pistes[0]));
+}
+
+// Règle alphaTab pour la piste et le choix en cours, puis dessine cette seule piste
+function dessinerPisteAffichee() {
+  const piste = pisteAffichee;
+  const notation = notationPossible(piste, notationChoisie) ? notationChoisie : 'fichier';
+  const reglage = NOTATIONS[notation];
+  piste.staves.forEach((portee) => {
+    if (!porteesDuFichier.has(portee)) {
+      porteesDuFichier.set(portee, { partition: portee.showStandardNotation, tablature: portee.showTablature });
+    }
+    // Le profil seul ne suffit pas : alphaTab ne dessine que les portées activées dans le fichier
+    const voulu = reglage.portees || porteesDuFichier.get(portee);
+    portee.showStandardNotation = voulu.partition;
+    portee.showTablature = voulu.tablature && portee.tuning.length > 0;
+  });
+  api.settings.display.staveProfile = alphaTab.StaveProfile[reglage.profil];
+  api.updateSettings();
+  afficherTitre(titreCourant + ' · ' + nomPiste(piste));
+  api.renderTracks([piste]);
+}
+
+// Changement demandé par l'utilisateur : la lecture continue, seule la partition change
+function changerAffichage(piste, notation) {
+  fermerPanneaux();
+  if (!partitionAffichee || (piste === pisteAffichee && notation === notationChoisie)) {
+    return;
+  }
+  pisteAffichee = piste;
+  notationChoisie = notation;
+  defilementApresZoom = null;
+  recalageApresPiste = true;
+  dessinerPisteAffichee();
+  if (idMorceauCourant) {
+    enregistrerAffichage(idMorceauCourant, piste.index, notation)
+      .catch(() => afficherMessageBibliotheque('Choix d’affichage non enregistré'));
+  }
+}
+
+function construirePanneauPistes() {
+  const liste = document.getElementById('choixPistes');
+  liste.textContent = '';
+  api.score.tracks.forEach((piste) => {
+    const bouton = document.createElement('button');
+    bouton.type = 'button';
+    bouton.className = 'choixPiste';
+    bouton.setAttribute('aria-pressed', piste === pisteAffichee ? 'true' : 'false');
+    const nom = document.createElement('span');
+    nom.textContent = nomPiste(piste);
+    if (estPisteBatterie(piste)) {
+      // Icône baguettes : la même que sur le bouton du compte
+      bouton.append(document.querySelector('#boutonCompte svg').cloneNode(true));
+    }
+    bouton.append(nom);
+    bouton.addEventListener('click', () => changerAffichage(piste, notationChoisie));
+    liste.append(bouton);
+  });
+  document.querySelectorAll('#choixNotation button').forEach((bouton) => {
+    const possible = notationPossible(pisteAffichee, bouton.dataset.notation);
+    // Choix mémorisé sans objet pour cette piste : c'est « Comme le fichier » qui est dessiné
+    const actif = notationPossible(pisteAffichee, notationChoisie) ? notationChoisie : 'fichier';
+    bouton.disabled = !possible;
+    bouton.setAttribute('aria-pressed', possible && bouton.dataset.notation === actif ? 'true' : 'false');
+  });
+}
+
+function initialiserPistes() {
+  document.getElementById('boutonPistes').addEventListener('click', () => {
+    construirePanneauPistes();
+    basculerPanneau('panneauPistes');
+  });
+  document.querySelectorAll('#choixNotation button').forEach((bouton) => {
+    bouton.addEventListener('click', () => changerAffichage(pisteAffichee, bouton.dataset.notation));
+  });
+}
+
 function initialiserCommandes() {
   document.getElementById('boutonLecture').addEventListener('click', lectureOuPause);
   document.getElementById('boutonStop').addEventListener('click', arreterLecture);
@@ -1544,6 +1677,7 @@ function initialiserCommandes() {
   document.getElementById('boutonMixage').addEventListener('click', () => basculerPanneau('panneauMixage'));
   initialiserMetronome();
   initialiserMixage();
+  initialiserPistes();
   initialiserZoom();
   initialiserPincement();
   initialiserModeAffichage();
@@ -1560,6 +1694,7 @@ async function ouvrirFichierChoisi(fichier) {
   let contenu = null;
   idMorceauCourant = null;
   idImportEnCours = null;
+  affichageMemorise = null;
   try {
     const morceau = await ajouterMorceau(fichier);
     idMorceauCourant = morceau.id;
@@ -1626,7 +1761,7 @@ function afficherBibliotheque() {
     // rien à arrêter
   }
   idEnConfirmation = null;
-  document.getElementById('boutonFermerBibliotheque').hidden = !batterieAffichee;
+  document.getElementById('boutonFermerBibliotheque').hidden = !partitionAffichee;
   document.getElementById('ecranBibliotheque').hidden = false;
   rafraichirBibliotheque();
 }
@@ -1709,6 +1844,7 @@ async function ouvrirMorceauBibliotheque(id) {
     idMorceauCourant = id;
     idImportEnCours = null;
     masquerBibliotheque();
+    affichageMemorise = { piste: morceau.piste, notation: morceau.notation };
     chargerMorceau(morceau.fichier, morceau.nomFichier);
     definirSections(morceau.sections); // dessinées à la fin du rendu
   } catch (erreur) {
@@ -1764,7 +1900,7 @@ function initialiserBibliotheque() {
     navigator.storage.persist().catch(() => {});
   }
   document.getElementById('boutonBibliotheque').addEventListener('click', () => {
-    if (bibliothequeVisible() && batterieAffichee) {
+    if (bibliothequeVisible() && partitionAffichee) {
       masquerBibliotheque();
     } else {
       afficherBibliotheque();

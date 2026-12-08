@@ -1,4 +1,4 @@
-/* Version : Lot H – 08/12/2026 */
+/* Version : Lot I – 08/12/2026 */
 
 * {
   box-sizing: border-box;
@@ -191,7 +191,7 @@ body {
   display: none;
 }
 
-/* Partition masquée (fichier illisible ou sans batterie) : la mise en page est conservée */
+/* Partition masquée (fichier illisible ou sans piste) : la mise en page est conservée */
 #zonePartition.cachee {
   visibility: hidden;
 }
@@ -913,4 +913,63 @@ button.blocPlan {
 
 #feuilleSection .boutonSimple.rouge {
   background: #c62828;
+}
+
+/* ---------- Piste affichée et notation (Lot I) ---------- */
+
+#boutonPistes {
+  grid-column: 1 / -1;
+}
+
+#choixPistes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.panneau .choixPiste {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  color: #1c1c1e;
+  background: #f2f2f7;
+}
+
+.panneau .choixPiste svg {
+  flex: 0 0 auto;
+}
+
+/* Piste en cours : cochée */
+.panneau .choixPiste[aria-pressed="true"] {
+  color: #ffffff;
+  background: #0a63c9;
+}
+
+.panneau .choixPiste[aria-pressed="true"]::after {
+  content: "✓";
+  margin-left: auto;
+  padding-left: 8px;
+}
+
+#choixNotation {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.panneau #choixNotation button {
+  color: #1c1c1e;
+  background: #f2f2f7;
+}
+
+.panneau #choixNotation button[aria-pressed="true"] {
+  color: #ffffff;
+  background: #0a63c9;
+}
+
+.panneau #choixNotation button:disabled {
+  color: #a0a0a8;
 }

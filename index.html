@@ -1,4 +1,4 @@
-<!-- Version : Lot H – 08/12/2026 -->
+<!-- Version : Lot I – 08/12/2026 -->
 <!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -90,6 +90,7 @@
         <button id="boutonOuvrir" type="button">Importer</button>
         <button id="boutonMixage" type="button" aria-label="Mixage des instruments" disabled>Mixage</button>
         <button id="boutonModeAffichage" type="button">Page</button>
+        <button id="boutonPistes" type="button" disabled>Piste affichée</button>
         <span class="groupeZoom">
           <button id="boutonZoomMoins" type="button" aria-label="Réduire le zoom">−</button>
           <button id="boutonZoomValeur" type="button" aria-label="Zoom actuel, toucher pour revenir à 100 %">100 %</button>
@@ -122,6 +123,17 @@
       <label class="lignePiste"><span>Vibration au départ</span><input id="vibrationCompte" type="checkbox"></label>
       <p id="valeurCalibrage" class="aide"></p>
       <button id="boutonRefaireCalibrage" type="button">Refaire le calibrage</button>
+    </section>
+
+    <section id="panneauPistes" class="panneau" aria-label="Piste affichée" hidden>
+      <div id="choixPistes"></div>
+      <p class="titreReglage">Écriture</p>
+      <div id="choixNotation">
+        <button type="button" data-notation="fichier">Comme le fichier</button>
+        <button type="button" data-notation="partition">Partition</button>
+        <button type="button" data-notation="tablature">Tablature</button>
+        <button type="button" data-notation="lesdeux">Les deux</button>
+      </div>
     </section>
 
     <section id="panneauMixage" class="panneau" hidden>
