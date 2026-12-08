@@ -1,5 +1,5 @@
-// Version : Lot F – 08/12/2026
-const VERSION_CACHE = 'drumapp-v3';
+// Version : Lot G – 08/12/2026
+const VERSION_CACHE = 'drumapp-v4';
 // Règle : à chaque modification d'un fichier de l'app, augmenter le numéro ci-dessus (v2, v3…)
 // et ajouter ici tout nouveau fichier. Sinon le téléphone garde l'ancienne version (voir README).
 

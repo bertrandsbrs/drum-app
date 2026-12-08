@@ -1,4 +1,4 @@
-/* Version : Lot F – 08/12/2026 */
+/* Version : Lot G – 08/12/2026 */
 
 * {
   box-sizing: border-box;
@@ -23,23 +23,60 @@ body {
 /* Barre d'outils fixe en haut */
 #barreOutils {
   flex: 0 0 auto;
-  padding: 6px 10px;
+  padding: 5px 6px;
   background: #f2f2f7;
   border-bottom: 1px solid #d1d1d6;
 }
 
 .ligneOutils {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
 }
 
-.ligneInfos {
+#barreOutils button {
+  flex: 0 0 auto;
+}
+
+/* Zone d'infos au centre : « M 3/64 · ♩ = 120 », ou un message temporaire à sa place */
+#zoneInfos {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 44px;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 12px;
-  min-height: 28px;
+  justify-content: center;
+  overflow: hidden;
+  font-size: 0.85rem;
+  line-height: 1.15;
+  text-align: center;
+}
+
+#zoneInfos .infoBase {
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (min-width: 600px) {
+  #zoneInfos {
+    flex-direction: row;
+    gap: 8px;
+    font-size: 1rem;
+  }
+}
+
+#zoneInfos:has(.messageBarre:not([hidden])) .infoBase {
+  display: none;
+}
+
+.messageBarre {
+  max-width: 100%;
+  color: #555555;
+  font-size: 0.75rem;
+  font-style: italic;
 }
 
 #barreOutils button,
@@ -61,7 +98,8 @@ body {
   background: #084f9f;
 }
 
-#barreOutils button:disabled {
+#barreOutils button:disabled,
+.panneau button:disabled {
   background: #a9b4c2;
   cursor: default;
 }
@@ -98,40 +136,9 @@ body {
   background: #6b7280;
 }
 
-#titreMorceau {
-  flex: 1 1 auto;
-  min-width: 0;
-  font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-#positionMesure,
-#tempoCompte,
-#ecartCompte,
-#indicateurChargement,
-#etatSon,
-#messageBibliotheque {
-  flex: 0 0 auto;
-  color: #555555;
-  font-size: 0.9rem;
-  white-space: nowrap;
-}
-
-#indicateurChargement,
-#etatSon,
-#messageBibliotheque {
-  font-style: italic;
-}
-
 #tempoCompte {
   color: #b45309;
   font-weight: 700;
-}
-
-#ecartCompte {
-  font-size: 0.8rem;
 }
 
 /* Zone de partition : occupe le reste de l'écran et défile */
@@ -476,7 +483,6 @@ body {
   border-radius: 10px;
 }
 
-#boutonTempoOrigine,
 #ecranCalibrage button {
   min-width: 44px;
   min-height: 44px;
@@ -488,19 +494,6 @@ body {
   border: none;
   border-radius: 8px;
   cursor: pointer;
-}
-
-#boutonTempoOrigine {
-  position: absolute;
-  left: 8px;
-  bottom: 8px;
-  z-index: 1400;
-  background: #b45309;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
-}
-
-#boutonTempoOrigine[hidden] {
-  display: none;
 }
 
 #ecranCalibrage {
@@ -581,18 +574,122 @@ body {
   display: none;
 }
 
-/* Chaque ▾ reste collé à son bouton (baguettes, métronome) */
-.groupeBoutons {
-  display: inline-flex;
-  gap: 2px;
+/* ---------- Menu ☰ (Lot G) ---------- */
+
+#voileMenu {
+  position: absolute;
+  inset: 0;
+  z-index: 1900;
 }
 
-.groupeBoutons button:first-child {
-  border-top-right-radius: 2px !important;
-  border-bottom-right-radius: 2px !important;
+#voileMenu[hidden] {
+  display: none;
 }
 
-.groupeBoutons button:last-child {
-  border-top-left-radius: 2px !important;
-  border-bottom-left-radius: 2px !important;
+#titreMorceau {
+  margin: 0 0 8px;
+  font-weight: 700;
+}
+
+#titreMorceau:empty {
+  display: none;
+}
+
+#ecartCompte {
+  margin-top: 0;
+}
+
+.entreesMenu {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.entreesMenu .groupeZoom {
+  grid-column: 1 / -1;
+  display: flex;
+}
+
+.groupeZoom button {
+  flex: 1 1 0;
+}
+
+#boutonTempoOrigine {
+  grid-column: 1 / -1;
+}
+
+.panneau #boutonTempoOrigine {
+  background: #b45309;
+}
+
+/* ---------- Lecture en plein écran (Lot G) ---------- */
+
+body.pleinEcran:not(.barreVisible) #barreOutils {
+  display: none;
+}
+
+/* Un toucher sur la partition ne déplace pas la lecture : il fait revenir la barre */
+#voileLecture {
+  position: absolute;
+  inset: 0;
+  z-index: 1200;
+  touch-action: none;
+}
+
+#voileLecture[hidden],
+#pastilleLecture[hidden] {
+  display: none;
+}
+
+#pastilleLecture {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  transform: translateX(-50%);
+  z-index: 1300;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 16px);
+  padding: 4px 14px 4px 4px;
+  white-space: nowrap;
+  color: #ffffff;
+  background: rgba(28, 28, 30, 0.88);
+  border-radius: 30px;
+}
+
+#pastilleLecture button {
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  color: #ffffff;
+  background: #0a63c9;
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+#pastilleMesure {
+  font-weight: 700;
+}
+
+#infosSection {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#infosSection:empty {
+  display: none;
+}
+
+/* Place libre sous la partition : la dernière ligne peut remonter au-dessus de la pastille */
+#zonePartition.modePage::after {
+  content: "";
+  display: block;
+  height: 80px;
 }

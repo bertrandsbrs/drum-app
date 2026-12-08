@@ -1,4 +1,4 @@
-// Version : Lot F – 08/12/2026
+// Version : Lot G – 08/12/2026
 
 let api = null;
 let nomFichierCourant = '';
@@ -74,7 +74,27 @@ function initialiserLecteur() {
   const zone = document.getElementById('partition');
   const reglages = {
     core: { fontDirectory: 'lib/alphatab/font/' },
-    display: { scale: zoomActuel / 100, layoutMode: layoutDuMode(modeAffichageActuel) },
+    display: {
+      scale: zoomActuel / 100,
+      layoutMode: layoutDuMode(modeAffichageActuel),
+      // Marges réduites (par défaut [35, 35]) pour voir plus de portées
+      padding: [14, 6], // 14 : les numéros de mesure à 3 chiffres ne sont pas rognés
+      systemPaddingTop: 4,
+      systemPaddingBottom: 4
+    },
+    // Pas d'en-tête dans la partition : le titre et l'artiste sont dans le menu
+    notation: {
+      elements: {
+        scoreTitle: false,
+        scoreSubTitle: false,
+        scoreArtist: false,
+        scoreAlbum: false,
+        scoreWords: false,
+        scoreMusic: false,
+        scoreWordsAndMusic: false,
+        scoreCopyright: false
+      }
+    },
     player: {
       enablePlayer: true,
       soundFont: 'lib/alphatab/soundfont/sonivox.sf2',
@@ -141,6 +161,9 @@ function surMorceauCharge(score) {
 function surAffichageTermine() {
   appliquerDefilementApresZoom();
   recalerSurCurseurApresMode();
+  if (lectureEnCours) {
+    recalerSurCurseur(150); // zoom ou rotation pendant la lecture : la mesure en cours reste visible
+  }
   if (!batterieAffichee) {
     return; // on garde le message « Aucune piste batterie »
   }
@@ -229,9 +252,16 @@ function surEtatLecteur(evenement) {
     if (tempoCompteActif) {
       vitesseAReinitialiser = true; // tempo compté gardé jusqu'au prochain lancement normal
     }
+    recalerSurCurseur(150); // l'écran revient sur la nouvelle position
   }
   if (!enLecture) {
     mesureDepart = null;
+  }
+  document.getElementById('iconePastille').setAttribute('d', enLecture ? ICONE_PAUSE : ICONE_LECTURE);
+  if (enLecture) {
+    entrerPleinEcran();
+  } else {
+    sortirPleinEcran();
   }
 }
 
@@ -249,8 +279,9 @@ function surPositionChangee(evenement) {
 
 function afficherPositionMesure(numero) {
   const position = document.getElementById('positionMesure');
-  position.textContent = 'Mesure ' + numero + ' / ' + nombreMesures;
+  position.textContent = 'M ' + numero + '/' + nombreMesures;
   position.hidden = false;
+  document.getElementById('pastilleMesure').textContent = position.textContent;
 }
 
 function masquerPositionMesure() {
@@ -459,6 +490,7 @@ let minuteurMessageCompte = null;
 
 function masquerMessageCompte() {
   clearTimeout(minuteurMessageCompte);
+  document.getElementById('messageCompteBarre').hidden = true;
   const message = document.getElementById('messageCompte');
   if (message) {
     message.remove();
@@ -467,13 +499,21 @@ function masquerMessageCompte() {
 
 function afficherMessageCompte(texte) {
   masquerMessageCompte();
+  montrerBarre();
+  const barre = document.getElementById('messageCompteBarre');
+  const long = texte === MESSAGES_COMPTE['micro-refuse']; // trop long pour la barre
+  barre.textContent = long ? 'Micro refusé' : texte;
+  barre.hidden = false;
+  minuteurMessageCompte = setTimeout(masquerMessageCompte, 6000);
+  if (!long) {
+    return;
+  }
   const message = document.createElement('div');
   message.id = 'messageCompte';
   message.setAttribute('role', 'status');
   message.textContent = texte;
   message.addEventListener('click', masquerMessageCompte);
   document.getElementById('conteneur').append(message);
-  minuteurMessageCompte = setTimeout(masquerMessageCompte, 6000);
 }
 
 // ----- Écoute -----
@@ -1209,12 +1249,14 @@ function initialiserPincement() {
   zone.addEventListener('touchcancel', fin);
 }
 
-// ---------- Panneaux (métronome, mixage) ----------
+// ---------- Panneaux (menu, métronome, mixage, compte) ----------
 
 function fermerPanneaux() {
   fermerCalibrage();
   arreterTestMicro();
   document.getElementById('panneauCompte').hidden = true;
+  document.getElementById('menuPrincipal').hidden = true;
+  document.getElementById('voileMenu').hidden = true;
   document.getElementById('panneauMetronome').hidden = true;
   document.getElementById('panneauMixage').hidden = true;
 }
@@ -1225,6 +1267,115 @@ function basculerPanneau(idPanneau) {
   const aOuvrir = panneau.hidden;
   fermerPanneaux();
   panneau.hidden = !aOuvrir;
+  document.getElementById('voileMenu').hidden = document.getElementById('menuPrincipal').hidden;
+}
+
+function initialiserMenu() {
+  document.getElementById('boutonMenu').addEventListener('click', () => basculerPanneau('menuPrincipal'));
+  document.getElementById('voileMenu').addEventListener('click', fermerPanneaux);
+  // Ces entrées referment le menu (leur action propre est branchée ailleurs)
+  ['boutonBibliotheque', 'boutonOuvrir', 'boutonTempoOrigine'].forEach((id) => {
+    document.getElementById(id).addEventListener('click', fermerPanneaux);
+  });
+}
+
+// ---------- Lecture en plein écran ----------
+
+const DUREE_BARRE_MS = 3000;
+let minuteurBarre = null;
+
+function enPleinEcran() {
+  return document.body.classList.contains('pleinEcran');
+}
+
+function entrerPleinEcran() {
+  if (enPleinEcran()) {
+    return;
+  }
+  fermerPanneaux();
+  document.body.classList.remove('barreVisible');
+  document.body.classList.add('pleinEcran');
+  document.getElementById('voileLecture').hidden = false;
+  document.getElementById('pastilleLecture').hidden = false;
+  recalerSurCurseur(60);
+}
+
+function sortirPleinEcran() {
+  clearTimeout(minuteurBarre);
+  document.body.classList.remove('pleinEcran', 'barreVisible');
+  document.getElementById('voileLecture').hidden = true;
+  document.getElementById('pastilleLecture').hidden = true;
+}
+
+function panneauOuvert() {
+  return Array.from(document.querySelectorAll('.panneau')).some((panneau) => !panneau.hidden);
+}
+
+// Pendant la lecture : la barre revient 3 s (plus longtemps tant qu'un panneau est ouvert)
+function montrerBarre() {
+  if (!enPleinEcran()) {
+    return;
+  }
+  document.body.classList.add('barreVisible');
+  clearTimeout(minuteurBarre);
+  minuteurBarre = setTimeout(() => {
+    if (panneauOuvert()) {
+      montrerBarre();
+    } else {
+      document.body.classList.remove('barreVisible');
+    }
+  }, DUREE_BARRE_MS);
+}
+
+function initialiserPleinEcran() {
+  document.getElementById('boutonPastilleLecture').addEventListener('click', lectureOuPause);
+  document.getElementById('boutonPastilleStop').addEventListener('click', arreterLecture);
+  document.getElementById('voileLecture').addEventListener('click', () => {
+    fermerPanneaux();
+    montrerBarre();
+  });
+  // Chaque appui dans la barre ou dans un panneau relance les 3 s
+  document.addEventListener('pointerdown', (evenement) => {
+    if (evenement.target.closest('#barreOutils, .panneau')) {
+      montrerBarre();
+    }
+  });
+}
+
+// ---------- Défilement en avance ----------
+
+const MARGE_HAUT_PX = 20; // place au-dessus de la ligne en cours (bande du plan du morceau, Lot H)
+const POSITION_MESURE_LIGNE = 0.22; // mode ligne : la mesure en cours à 22 % depuis la gauche
+
+// alphaTab ajoute ces décalages à la position de la mesure en cours quand il défile
+function reglerDefilement() {
+  const zone = document.getElementById('zonePartition');
+  api.settings.player.scrollOffsetY = -MARGE_HAUT_PX;
+  api.settings.player.scrollOffsetX = -Math.round(zone.clientWidth * POSITION_MESURE_LIGNE);
+}
+
+let minuteurRecalage = null;
+
+function recalerSurCurseur(delaiMs) {
+  clearTimeout(minuteurRecalage);
+  minuteurRecalage = setTimeout(() => {
+    try {
+      api.scrollToCursor();
+    } catch (erreur) {
+      // pas de curseur affiché
+    }
+  }, delaiMs);
+}
+
+function initialiserDefilement() {
+  reglerDefilement();
+  // Rotation ou changement de taille : on recalcule
+  window.addEventListener('resize', () => {
+    reglerDefilement();
+    if (lectureEnCours) {
+      recalerSurCurseur(300);
+    }
+  });
 }
 
 // ---------- Métronome ----------
@@ -1332,6 +1483,9 @@ function initialiserCommandes() {
   initialiserZoom();
   initialiserPincement();
   initialiserModeAffichage();
+  initialiserMenu();
+  initialiserPleinEcran();
+  initialiserDefilement();
 }
 
 // ---------- Ouverture d'un fichier ----------
@@ -1387,6 +1541,7 @@ function afficherMessageBibliotheque(texte) {
   const message = document.getElementById('messageBibliotheque');
   message.textContent = texte;
   message.hidden = false;
+  montrerBarre();
   clearTimeout(minuteurMessageBibliotheque);
   minuteurMessageBibliotheque = setTimeout(() => {
     message.hidden = true;
