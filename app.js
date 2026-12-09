@@ -1,4 +1,4 @@
-// Version : Correctif 50 – 09/12/2026
+// Version : Lot O – 09/12/2026
 
 let api = null;
 let nomFichierCourant = '';
@@ -44,7 +44,7 @@ function afficherTitre(texte) {
 // ---------- Réglages mémorisés (localStorage) ----------
 
 const CLE_REGLAGES = 'drumapp.reglages';
-const REGLAGES_PAR_DEFAUT = { zoom: 100, modeAffichage: 'page', volumeMetronome: 80, metronomeActif: false, decalageCompteMs: 0, sensibiliteCompte: 50, vibrationCompte: true, playlistEnCours: null };
+const REGLAGES_PAR_DEFAUT = { zoom: 100, modeAffichage: 'page', volumeMetronome: 80, metronomeActif: false, decalageCompteMs: 0, sensibiliteCompte: 50, vibrationCompte: true, playlistEnCours: null, decompteMesures: 1 };
 
 // Renvoie l'objet des réglages (valeurs par défaut si rien n'est enregistré)
 function lireReglages() {
@@ -106,7 +106,9 @@ function initialiserLecteur() {
       soundFont: 'lib/alphatab/soundfont/sonivox.sf2',
       enableCursor: true,
       scrollElement: '#zonePartition',
-      scrollMode: 'continuous'
+      scrollMode: 'continuous',
+      // Seule la boucle de l'app (appui long) fixe la plage de lecture : un toucher ou un glissé ne la change pas
+      enablePlaybackRangeSelection: false
     }
   };
   api = new alphaTab.AlphaTabApi(zone, reglages);
@@ -137,6 +139,7 @@ function trouverPisteBatterie(score) {
 }
 
 function surMorceauCharge(score) {
+  changerTempo(100); // chaque morceau repart à 100 %
   // Titre et artiste, sinon nom du fichier
   const titre = (score.title || '').trim();
   const artiste = (score.artist || '').trim();
@@ -238,6 +241,7 @@ function chargerMorceau(arrayBuffer, nomFichier) {
   recalageApresPiste = false;
   lecteurPret = false;
   annulerCompteEnCours();
+  retirerBoucle();
   retablirTempoOrigine();
   quitterEditionSections();
   afficherStructure(false); // un nouveau morceau s'ouvre toujours sur la partition
@@ -275,6 +279,7 @@ function majBoutonsLecture() {
     annulerCompteEnCours();
   }
   majBoutonModifierStructure();
+  majBandeauBoucle(); // caché pendant l'édition des sections
   document.getElementById('boutonMixage').disabled = !partitionAffichee;
   document.getElementById('boutonVueStructure').disabled = !partitionAffichee || editionSectionsActive() || titreSeulAffiche();
   // Ajouter à une playlist : il faut un morceau de la bibliothèque ouvert
@@ -316,11 +321,7 @@ function surEtatLecteur(evenement) {
   lectureEnCours = enLecture;
   document.getElementById('iconeLecture').setAttribute('d', enLecture ? ICONE_PAUSE : ICONE_LECTURE);
   if (evenement.stopped) {
-    afficherPositionMesure(1);
-    majPositionSections(0, 0);
-    majPositionStructure(0);
-    majAvanceeStructure(0);
-    majSuivantPlaylist(0);
+    afficherRetourStop();
     if (tempoCompteActif) {
       vitesseAReinitialiser = true; // tempo compté gardé jusqu'au prochain lancement normal
     }
@@ -336,6 +337,29 @@ function surEtatLecteur(evenement) {
   } else {
     sortirPleinEcran();
   }
+}
+
+// Après un Stop : on affiche la mesure où revient la lecture
+// (départ du compte, sinon début de la boucle, sinon mesure 1)
+function afficherRetourStop() {
+  let rang = 0;
+  if (rangRetourStop >= 0) {
+    rang = rangRetourStop;
+  } else if (boucle) {
+    rang = boucle.rangDebut;
+  }
+  rangRetourStop = -1;
+  const mesure = rang > 0 ? listeMesuresJouees()[rang] : null;
+  const index = mesure ? mesure.index : 0;
+  afficherPositionMesure(index + 1, mesure ? rang : undefined);
+  majPositionSections(index, 0);
+  if (mesure) {
+    majPositionStructureAuRang(rang);
+  } else {
+    majPositionStructure(0);
+  }
+  majAvanceeStructure(0);
+  majSuivantPlaylist(index);
 }
 
 // ----- Ticks de lecture et mesures écrites (reprises) -----
@@ -460,6 +484,7 @@ function surPositionChangee(evenement) {
   }
   majAvanceeStructure(position.fraction);
   majSuivantPlaylist(i);
+  majTempoPanneau();
 }
 
 // Vue Structure, mesure dans une section : « Refrain 2 · 3/8 » (position dans la section) ; sinon « M 27/80 »
@@ -482,12 +507,30 @@ function masquerPositionMesure() {
 }
 
 function lectureOuPause() {
+  if (decompteEnCours) {
+    annulerCompteEnCours(); // ▶ pendant le décompte : on annule, rien ne part
+    return;
+  }
   annulerCompteEnCours();
   fermerCalibrage();
   arreterTestMicro();
-  // Lancement normal après un Stop : on revient au tempo du fichier
+  // Lancement normal après un Stop : on revient au tempo choisi
   if (vitesseAReinitialiser && !lectureEnCours) {
     retablirTempoOrigine();
+  }
+  if (lectureEnCours) {
+    api.playPause();
+    return;
+  }
+  let rang = rangJoueAuTick(api.tickPosition);
+  if (boucle && (rang < boucle.rangDebut || rang > boucle.rangFin)) {
+    rang = boucle.rangDebut;
+    allerAuRang(rang);
+  }
+  const mesure = listeMesuresJouees()[rang];
+  const mesures = decompteChoisi();
+  if (mesures > 0 && lancerDecompte(mesure ? mesure.index : indexMesureALaPosition(api.tickPosition), mesures)) {
+    return;
   }
   api.playPause();
 }
@@ -496,11 +539,13 @@ function arreterLecture() {
   annulerCompteEnCours();
   fermerCalibrage();
   arreterTestMicro();
+  rangRetourStop = tempoCompteActif ? rangDepartCompte : -1; // lu par afficherRetourStop
   api.stop();
   // Après un départ au compte, Stop ramène à la mesure de départ
   if (tempoCompteActif && api.score && api.score.masterBars[mesureDepartCompte]) {
     vitesseAReinitialiser = true;
-    api.tickPosition = tickDeLaMesure(mesureDepartCompte);
+    const passage = listeMesuresJouees()[rangDepartCompte]; // le passage d'où le compte est parti
+    api.tickPosition = passage ? passage.debut : tickDeLaMesure(mesureDepartCompte);
   }
 }
 
@@ -512,6 +557,8 @@ const TICKS_PAR_NOIRE = 960; // résolution d'alphaTab
 let ecouteCompteActive = false; // vrai pendant l'écoute du micro
 let lancementCompte = null; // départ programmé : { minuteur, annule }
 let mesureDepartCompte = 0; // index de la mesure de départ (0 = mesure 1)
+let rangDepartCompte = -1; // rang joué de départ (le bon passage d'une reprise), -1 si inconnu
+let rangRetourStop = -1; // Stop après un départ au compte : rang à réafficher
 let tempoCompteActif = false; // vrai : la vitesse de lecture est imposée par le compte
 let vitesseAReinitialiser = false; // vrai : le prochain appui sur Lecture revient au tempo du fichier
 let delaiDemarrageMs = DELAI_DEMARRAGE_DEFAUT_MS; // délai mesuré entre play() et le premier son traité
@@ -650,21 +697,23 @@ function afficherTempoCompte(tempo) {
   etiquette.hidden = false;
   document.getElementById('ecartCompte').hidden = true;
   document.getElementById('boutonTempoOrigine').hidden = false;
+  majAffichageTempo();
 }
 
-// Revient au tempo du fichier
+// Quitte le tempo compté : retour au tempo du fichier, au pourcentage choisi (panneau Répétition)
 function retablirTempoOrigine() {
   tempoCompteActif = false;
   vitesseAReinitialiser = false;
   mesureDepart = null;
   try {
-    api.playbackSpeed = 1;
+    api.playbackSpeed = tempoChoisi / 100;
   } catch (erreur) {
     // lecteur pas encore prêt
   }
   document.getElementById('tempoCompte').hidden = true;
   document.getElementById('ecartCompte').hidden = true;
   document.getElementById('boutonTempoOrigine').hidden = true;
+  majAffichageTempo();
 }
 
 // ----- Messages du compte (non bloquants) -----
@@ -708,7 +757,7 @@ function afficherMessageCompte(texte) {
 
 // Bouton baguettes : lance l'écoute, ou l'annule si elle est en cours
 function attendreCompte() {
-  if (ecouteCompteActive || lancementCompte) {
+  if (ecouteCompteActive || lancementCompte || decompteEnCours) {
     annulerCompteEnCours();
     return;
   }
@@ -726,6 +775,12 @@ function attendreCompte() {
     return;
   }
   mesureDepartCompte = indexMesureALaPosition(api.tickPosition);
+  rangDepartCompte = rangJoueAuTick(api.tickPosition);
+  if (boucle && (rangDepartCompte < boucle.rangDebut || rangDepartCompte > boucle.rangFin)) {
+    rangDepartCompte = boucle.rangDebut; // curseur hors de la boucle : départ au début de la boucle
+    mesureDepartCompte = listeMesuresJouees()[rangDepartCompte].index;
+    allerAuRang(rangDepartCompte);
+  }
   activerSonLecteur();
   ecouteCompteActive = true;
   afficherBandeauCompte(true);
@@ -759,6 +814,7 @@ function surAbandonCompte(raison) {
 
 // Annule l'écoute ou le départ programmé (sans toucher à la lecture)
 function annulerCompteEnCours() {
+  annulerDecompte();
   if (lancementCompte) {
     lancementCompte.annule = true;
     clearTimeout(lancementCompte.minuteur);
@@ -783,11 +839,14 @@ function lancerAuCompte(resultat) {
     return;
   }
   const mesures = api.score.masterBars;
-  const index = Math.min(mesureDepartCompte, mesures.length - 1);
+  const passageJoue = listeMesuresJouees()[rangDepartCompte] || null;
+  const index = passageJoue ? passageJoue.index : Math.min(mesureDepartCompte, mesures.length - 1);
   const tempoFichier = tempoALaMesure(api.score, index);
   const vitesse = Math.min(8, Math.max(0.125, resultat.tempoBpm / tempoFichier)); // limites d'alphaTab
   api.playbackSpeed = vitesse;
-  const passageDepart = passageDeLaMesure(index);
+  const passageDepart = passageJoue
+    ? { debut: passageJoue.debut, fin: passageJoue.fin }
+    : passageDeLaMesure(index);
   api.tickPosition = passageDepart.debut;
   tempoCompteActif = true;
   vitesseAReinitialiser = false;
@@ -1229,6 +1288,313 @@ function initialiserCompte() {
   });
 }
 
+// ---------- Répétition : tempo ralenti ----------
+
+const TEMPO_MIN = 25;
+const TEMPO_MAX = 150;
+const TEMPO_PAS = 5;
+
+let tempoChoisi = 100; // en pourcentage ; non enregistré (100 % à chaque morceau)
+
+function changerTempo(pourcent) {
+  const arrondi = Math.round(Number(pourcent) / TEMPO_PAS) * TEMPO_PAS;
+  tempoChoisi = Math.min(TEMPO_MAX, Math.max(TEMPO_MIN, arrondi || 100));
+  if (!tempoCompteActif) { // sinon le tempo compté reste ; le choix s'applique au retour
+    try {
+      api.playbackSpeed = tempoChoisi / 100;
+    } catch (erreur) {
+      // lecteur pas encore prêt
+    }
+  }
+  majAffichageTempo();
+}
+
+// « Tempo : 75 % · ♩ = 90 » dans le panneau (rien à faire s'il est fermé)
+function majTempoPanneau() {
+  if (document.getElementById('panneauRepetition').hidden) {
+    return;
+  }
+  let texte = 'Tempo : ' + tempoChoisi + ' %';
+  if (api && api.score && partitionAffichee) {
+    const tempo = tempoALaMesure(api.score, dernierePosition.index);
+    texte += ' · ♩ = ' + Math.round((tempo * tempoChoisi) / 100);
+  }
+  const libelle = document.getElementById('libelleTempo');
+  if (libelle.textContent !== texte) {
+    libelle.textContent = texte;
+  }
+}
+
+// Panneau et barre : « 75 % » seulement si le tempo diffère de 100 % et que le tempo compté n'est pas affiché
+function majAffichageTempo() {
+  const etiquette = document.getElementById('tempoRepetition');
+  etiquette.textContent = tempoChoisi + ' %';
+  etiquette.hidden = tempoChoisi === 100 || !document.getElementById('tempoCompte').hidden;
+  document.getElementById('curseurTempo').value = tempoChoisi;
+  document.getElementById('boutonTempoMoins').disabled = tempoChoisi <= TEMPO_MIN;
+  document.getElementById('boutonTempoPlus').disabled = tempoChoisi >= TEMPO_MAX;
+  majTempoPanneau();
+}
+
+// ---------- Répétition : décompte avant la lecture ----------
+
+let decompteEnCours = null; // { sons, minuteurs, depart }
+
+function decompteChoisi() {
+  const valeur = Number(lireReglages().decompteMesures);
+  return valeur === 0 || valeur === 2 ? valeur : 1;
+}
+
+function afficherChoixDecompte() {
+  const choisi = decompteChoisi();
+  document.querySelectorAll('#choixDecompte button').forEach((bouton) => {
+    bouton.setAttribute('aria-pressed', Number(bouton.dataset.mesures) === choisi ? 'true' : 'false');
+  });
+}
+
+// Clic du décompte : le 1er temps de chaque mesure est plus aigu et plus fort
+function programmerClicDecompte(contexte, temps, fort) {
+  const son = contexte.createOscillator();
+  const volume = contexte.createGain();
+  son.frequency.value = fort ? 1600 : 1000;
+  volume.gain.setValueAtTime(0, temps);
+  volume.gain.linearRampToValueAtTime(fort ? 0.6 : 0.35, temps + 0.003);
+  volume.gain.exponentialRampToValueAtTime(0.001, temps + 0.06);
+  son.connect(volume);
+  volume.connect(contexte.destination);
+  son.start(temps);
+  son.stop(temps + 0.07);
+  return son;
+}
+
+// Joue `mesuresDeClic` mesures de clics puis lance la lecture. Faux si le son n'est pas disponible.
+// Temps comptés en noires (comme le compte des baguettes : approximatif en 6/8).
+function lancerDecompte(index, mesuresDeClic) {
+  activerSonLecteur();
+  const contexte = contexteSonLecteur();
+  if (!contexte || !api.score || !api.score.masterBars[index]) {
+    return false;
+  }
+  fermerPanneaux();
+  masquerMessageCompte();
+  const decompte = { sons: [], minuteurs: [], depart: null };
+  decompteEnCours = decompte;
+  afficherBandeauCompte(true);
+  document.getElementById('boutonCompte').setAttribute('aria-pressed', 'false');
+  texteBandeauCompte('Décompte…');
+
+  const programmer = () => {
+    if (decompteEnCours !== decompte) {
+      return; // annulé pendant le réveil du son
+    }
+    const parMesure = api.score.masterBars[index].timeSignatureNumerator || 4;
+    const duree = 60 / (tempoALaMesure(api.score, index) * api.playbackSpeed); // secondes par temps
+    const total = parMesure * mesuresDeClic;
+    const premier = contexte.currentTime + 0.15;
+    const sortie = latenceSortieMs();
+    // Instant (horloge performance.now) où un son programmé à `temps` s'entend
+    const entendu = (temps) => performance.now() + (temps - contexte.currentTime) * 1000 + sortie;
+    for (let i = 0; i < total; i++) {
+      const temps = premier + i * duree;
+      const dansMesure = i % parMesure;
+      decompte.sons.push(programmerClicDecompte(contexte, temps, dansMesure === 0));
+      decompte.minuteurs.push(setTimeout(() => allumerVoyants(Math.min(4, dansMesure + 1)),
+        Math.max(0, entendu(temps) - performance.now())));
+    }
+    // La musique tombe un temps après le dernier clic
+    const cible = entendu(premier + total * duree);
+    decompte.depart = programmerAuMoment(cible - sortie - delaiDemarrageMs, () => {
+      decompteEnCours = null;
+      decompte.minuteurs.forEach(clearTimeout);
+      afficherBandeauCompte(false);
+      api.play();
+    });
+  };
+
+  if (contexte.state === 'running') {
+    programmer();
+  } else {
+    contexte.resume().then(programmer, () => {
+      annulerDecompte();
+      api.play();
+    });
+  }
+  return true;
+}
+
+// Coupe les clics et ferme le bandeau, sans lancer la lecture
+function annulerDecompte() {
+  const decompte = decompteEnCours;
+  if (!decompte) {
+    return;
+  }
+  decompteEnCours = null;
+  decompte.minuteurs.forEach(clearTimeout);
+  if (decompte.depart) {
+    decompte.depart.annule = true;
+    clearTimeout(decompte.depart.minuteur);
+  }
+  decompte.sons.forEach((son) => {
+    try {
+      son.stop();
+      son.disconnect();
+    } catch (erreur) {
+      // déjà arrêté
+    }
+  });
+  afficherBandeauCompte(false);
+}
+
+// ---------- Répétition : boucle ----------
+// Rangs = positions dans listeMesuresJouees() (rangFin inclus). La boucle n'est pas enregistrée.
+
+let boucle = null; // { rangDebut, rangFin, section }
+let choixBoucle = null; // rang de début choisi par un 1er appui long, en attente de la fin
+let tempsSurligne = null; // 1er temps surligné sur la partition (sert à effacer le surlignage)
+
+function poserBoucle(rangDebut, rangFin, section) {
+  if (rangFin < rangDebut) {
+    [rangDebut, rangFin] = [rangFin, rangDebut];
+  }
+  const liste = listeMesuresJouees();
+  if (!lecteurPret || !partitionAffichee || !liste[rangDebut] || !liste[rangFin]) {
+    return;
+  }
+  retirerBoucle();
+  annulerCompteEnCours();
+  boucle = { rangDebut: rangDebut, rangFin: rangFin, section: section || null };
+  api.playbackRange = { startTick: liste[rangDebut].debut, endTick: liste[rangFin].fin }; // place aussi au début
+  api.isLooping = true;
+  allerAuRang(rangDebut);
+  surlignerBoucle();
+  majBoucle();
+}
+
+// Retire la boucle (ou annule le choix en cours) ; une lecture en cours continue
+function retirerBoucle() {
+  if (boucle) {
+    try {
+      api.playbackRange = null;
+      api.isLooping = false;
+    } catch (erreur) {
+      // lecteur pas encore prêt
+    }
+  }
+  boucle = null;
+  choixBoucle = null;
+  effacerSurlignageBoucle();
+  majBoucle();
+}
+
+// 1er appui long = début, 2e = fin
+function choisirBorneBoucle(rang) {
+  if (!lecteurPret || !partitionAffichee || rang < 0) {
+    return;
+  }
+  if (choixBoucle !== null) {
+    poserBoucle(choixBoucle, rang, null);
+    return;
+  }
+  retirerBoucle();
+  annulerCompteEnCours();
+  choixBoucle = rang;
+  majBoucle();
+}
+
+function majBoucle() {
+  marquerBoucleStructure(boucle, choixBoucle);
+  majBandeauBoucle();
+}
+
+function majBandeauBoucle() {
+  const bandeau = document.getElementById('bandeauBoucle');
+  let texte = '';
+  if (choixBoucle !== null) {
+    texte = '🔁 Choisis la fin…';
+  } else if (boucle) {
+    const liste = listeMesuresJouees();
+    const debut = liste[boucle.rangDebut].index + 1;
+    const fin = liste[boucle.rangFin].index + 1;
+    const numeros = debut === fin ? 'n° ' + debut : 'n° ' + debut + ' à ' + fin;
+    texte = '🔁 ' + (boucle.section ? nomAffiche(boucle.section) + ' (' + numeros + ')' : numeros);
+  }
+  document.getElementById('texteBoucle').textContent = texte;
+  bandeau.hidden = !texte || editionSectionsActive();
+}
+
+// Surlignage sur la partition (mesures écrites) ; rien si la fin précède le début dans l'ordre écrit
+function surlignerBoucle() {
+  const liste = listeMesuresJouees();
+  const debut = liste[boucle.rangDebut].index;
+  const fin = liste[boucle.rangFin].index;
+  if (fin < debut || !pisteAffichee) {
+    return;
+  }
+  try {
+    const mesures = pisteAffichee.staves[0].bars;
+    const premiers = mesures[debut].voices[0].beats;
+    const derniers = mesures[fin].voices[0].beats;
+    tempsSurligne = premiers[0];
+    api.highlightPlaybackRange(premiers[0], derniers[derniers.length - 1]);
+  } catch (erreur) {
+    // pas de surlignage : le bandeau suffit
+  }
+}
+
+function effacerSurlignageBoucle() {
+  if (!tempsSurligne) {
+    return;
+  }
+  try {
+    // Même temps au début et à la fin : plus rien de surligné, même après un nouveau rendu
+    api.highlightPlaybackRange(tempsSurligne, tempsSurligne);
+  } catch (erreur) {
+    // rien à effacer
+  }
+  tempsSurligne = null;
+}
+
+// Appui long sur la partition : la mesure sous le doigt, à sa 1re occurrence jouée
+function appuiLongPartition(x, y) {
+  if (!partitionAffichee) {
+    return;
+  }
+  // Le relâchement du doigt ne doit pas déplacer le curseur (rétabli au prochain toucher)
+  api.settings.player.enableSeekToClick = false;
+  const cadre = document.getElementById('partition').getBoundingClientRect();
+  const index = mesureAuPoint(x - cadre.left, y - cadre.top);
+  if (index === null) {
+    return;
+  }
+  choisirBorneBoucle(listeMesuresJouees().findIndex((mesure) => mesure.index === index));
+}
+
+function initialiserRepetition() {
+  const curseur = document.getElementById('curseurTempo');
+  curseur.addEventListener('input', () => changerTempo(Number(curseur.value)));
+  document.getElementById('boutonTempoMoins').addEventListener('click', () => changerTempo(tempoChoisi - TEMPO_PAS));
+  document.getElementById('boutonTempoCent').addEventListener('click', () => changerTempo(100));
+  document.getElementById('boutonTempoPlus').addEventListener('click', () => changerTempo(tempoChoisi + TEMPO_PAS));
+  const ouvrir = () => {
+    basculerPanneau('panneauRepetition');
+    majAffichageTempo();
+  };
+  document.getElementById('boutonRepetition').addEventListener('click', ouvrir);
+  document.getElementById('tempoRepetition').addEventListener('click', ouvrir);
+  document.querySelectorAll('#choixDecompte button').forEach((bouton) => {
+    bouton.addEventListener('click', () => {
+      enregistrerReglage('decompteMesures', Number(bouton.dataset.mesures));
+      afficherChoixDecompte();
+    });
+  });
+  afficherChoixDecompte();
+  document.getElementById('boutonRetirerBoucle').addEventListener('click', retirerBoucle);
+  brancherAppuiLong(document.getElementById('zonePartition'), appuiLongPartition);
+  document.addEventListener('pointerdown', () => {
+    api.settings.player.enableSeekToClick = true;
+  }, true);
+}
+
 // ---------- Zoom ----------
 
 const ZOOM_MIN = 50;
@@ -1448,6 +1814,7 @@ function fermerPanneaux() {
   document.getElementById('panneauMetronome').hidden = true;
   document.getElementById('panneauMixage').hidden = true;
   document.getElementById('panneauPistes').hidden = true;
+  document.getElementById('panneauRepetition').hidden = true;
 }
 
 // Ouvre le panneau demandé (et ferme l'autre) ; un second appui le referme
@@ -1487,6 +1854,12 @@ function ouvrirEditionSections() {
 function sauverSections(sections) {
   construireStructure();
   afficherPositionMesure(dernierePosition.index + 1); // « Refrain 2 · 3/8 » dépend des sections
+  if (boucle && boucle.section) {
+    // La section de la boucle a pu être modifiée ou supprimée
+    const ancienne = boucle.section;
+    boucle.section = sections.find((s) => s.debut === ancienne.debut && s.fin === ancienne.fin) || null;
+    majBandeauBoucle();
+  }
   if (!idMorceauCourant) {
     return;
   }
@@ -1498,6 +1871,10 @@ function sauverSections(sections) {
 function allerALaSection(section) {
   const mesure = api.score && api.score.masterBars[section.debut];
   if (!mesure) {
+    return;
+  }
+  if (boucle && horsBoucle(rangJoueAuTick(tickDeLaMesure(section.debut)))) {
+    allerAuRang(boucle.rangDebut);
     return;
   }
   annulerCompteEnCours();
@@ -1512,6 +1889,10 @@ function allerALaSection(section) {
 // Vue Structure : toucher une case place seulement le curseur (la lecture n'est pas lancée)
 // Vue Structure : toucher une tuile (ou l'en-tête d'une rangée) place le curseur sur ce PASSAGE précis (rang joué)
 function allerAuRang(rang) {
+  // Boucle posée : alphaTab garde le curseur dedans, on l'affiche donc au début de la boucle
+  if (boucle && horsBoucle(rang)) {
+    rang = boucle.rangDebut;
+  }
   const mesure = listeMesuresJouees()[rang];
   if (!api || !api.score || !mesure) {
     return;
@@ -1524,9 +1905,17 @@ function allerAuRang(rang) {
   majSuivantPlaylist(mesure.index);
 }
 
+function horsBoucle(rang) {
+  return !!boucle && (rang < boucle.rangDebut || rang > boucle.rangFin);
+}
+
 function allerALaMesure(index) {
   const mesure = api && api.score && api.score.masterBars[index];
   if (!mesure) {
+    return;
+  }
+  if (boucle && horsBoucle(rangJoueAuTick(tickDeLaMesure(index)))) {
+    allerAuRang(boucle.rangDebut);
     return;
   }
   annulerCompteEnCours();
@@ -1564,7 +1953,9 @@ function initialiserLienStructure() {
     surChoixRang: allerAuRang,
     surChoixMesure: allerALaMesure,
     surChoixSection: allerALaSection,
-    surModifierSections: ouvrirEditionSections
+    surModifierSections: ouvrirEditionSections,
+    surAppuiLongRang: choisirBorneBoucle,
+    surAppuiLongSection: (section, rangDebut, rangFin) => poserBoucle(rangDebut, rangFin, section)
   });
   document.getElementById('boutonVueStructure').addEventListener('click', basculerVueStructure);
 }
@@ -1601,6 +1992,7 @@ function initialiserLienPlaylists() {
     surChangementElement: () => {
       fermerPanneaux();
       quitterEditionSections();
+      retirerBoucle();
       afficherStructure(false);
       try {
         arreterLecture();
@@ -1907,6 +2299,7 @@ function changerAffichage(piste, notation) {
   if (!partitionAffichee || (piste === pisteAffichee && notation === notationChoisie)) {
     return;
   }
+  retirerBoucle(); // le rendu change
   pisteAffichee = piste;
   notationChoisie = notation;
   defilementApresZoom = null;
@@ -1972,6 +2365,7 @@ function initialiserCommandes() {
   initialiserLienSections();
   initialiserLienStructure();
   initialiserLienPlaylists();
+  initialiserRepetition();
 }
 
 // ---------- Ouverture d'un fichier ----------

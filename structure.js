@@ -1,10 +1,11 @@
-// Version : Correctif 50 – 09/12/2026
+// Version : Lot O – 09/12/2026
 
 // Vue Structure : grille de mesures, une rangée par section, et suivi de la lecture.
 // Utilise l'objet `api` d'alphaTab et les fonctions de sections.js (lireSections, nomAffiche, TYPES_SECTION,
 // editionSectionsActive, choisirMesureEdition, modifierSectionEdition).
 // Ne connaît pas la bibliothèque : app.js fait le lien (rappels surChoixMesure, surChoixSection, surModifierSections).
 // Depuis le Lot N, c'est aussi le point d'entrée de l'édition des sections sur les tuiles.
+// Depuis le Lot O : appui long (boucle), rappels surAppuiLongRang(rang) et surAppuiLongSection(section, debut, fin).
 
 const MESURES_PAR_GROUPE = 4;
 
@@ -19,6 +20,77 @@ let positionStructure = 0; // dernier rang reçu (pour remarquer la tuile après
 let boutonModifierStructure = null; // bouton « Modifier les sections » en bas de la grille
 let casesChoisiesStructure = []; // cases marquées « choisie » pendant l'édition
 let avanceeStructure = 0; // dernière avancée posée dans la case en cours (0 à 1)
+let boucleStructure = { boucle: null, choix: null }; // boucle à marquer sur les tuiles
+
+// ---------- Appui long (boucle) ----------
+
+const DUREE_APPUI_LONG_MS = 500;
+const BOUGE_MAX_PX = 10;
+let toucherAIgnorer = false; // vrai après un appui long : le clic qui suit ne doit rien faire
+
+// Le clic qui suit un appui long est avalé, où qu'il tombe
+document.addEventListener('click', (evenement) => {
+  if (!toucherAIgnorer) {
+    return;
+  }
+  toucherAIgnorer = false;
+  evenement.stopPropagation();
+  evenement.preventDefault();
+}, true);
+document.addEventListener('pointerdown', () => {
+  toucherAIgnorer = false;
+}, true);
+
+// `action(x, y)` après 500 ms sans bouger de plus de 10 px. Rien pendant l'édition des sections.
+// Un 2e doigt (pincement) ou un défilement annule l'appui.
+function brancherAppuiLong(element, action) {
+  let appui = null; // { minuteur, x, y }
+  const annuler = () => {
+    if (appui) {
+      clearTimeout(appui.minuteur);
+      appui = null;
+    }
+  };
+  element.addEventListener('pointerdown', (evenement) => {
+    annuler();
+    if (!evenement.isPrimary || evenement.button !== 0 || editionSectionsActive()) {
+      return;
+    }
+    const x = evenement.clientX;
+    const y = evenement.clientY;
+    appui = {
+      x: x,
+      y: y,
+      minuteur: setTimeout(() => {
+        appui = null;
+        toucherAIgnorer = true;
+        if (navigator.vibrate) {
+          navigator.vibrate(30);
+        }
+        action(x, y);
+      }, DUREE_APPUI_LONG_MS)
+    };
+  });
+  element.addEventListener('pointermove', (evenement) => {
+    if (appui && Math.hypot(evenement.clientX - appui.x, evenement.clientY - appui.y) > BOUGE_MAX_PX) {
+      annuler();
+    }
+  });
+  element.addEventListener('pointerup', annuler);
+  element.addEventListener('pointercancel', annuler);
+  element.addEventListener('pointerleave', annuler);
+  element.addEventListener('scroll', annuler);
+  element.addEventListener('contextmenu', (evenement) => evenement.preventDefault());
+}
+
+// Boucle posée (`boucle` : { rangDebut, rangFin }) ou début en attente de la fin (`choix` : rang)
+function marquerBoucleStructure(boucle, choix) {
+  boucleStructure = { boucle: boucle, choix: choix };
+  casesStructure.forEach((c, rang) => {
+    c.classList.toggle('dansBoucle', !!boucle && rang >= boucle.rangDebut && rang <= boucle.rangFin);
+    c.classList.toggle('debutBoucle', rang === choix);
+  });
+}
 
 // ---------- Affichage ----------
 
@@ -68,6 +140,11 @@ function creerRangee(libelle, couleurs, nombre, section, premierRang) {
     entete.type = 'button';
     entete.classList.add('enteteBouton');
     const debutSection = section.debut;
+    brancherAppuiLong(entete, () => {
+      if (rappelsStructure.surAppuiLongSection) {
+        rappelsStructure.surAppuiLongSection(section, premierRang, premierRang + nombre - 1); // cette rangée
+      }
+    });
     entete.addEventListener('click', () => {
       if (editionSectionsActive()) {
         modifierSectionEdition(debutSection); // en édition : feuille de modification de la section
@@ -124,6 +201,11 @@ function remplirRangee(rangee, rangs, section) {
         rappelsStructure.surChoixRang(rang); // le passage touché, pas forcément le 1er
       } else if (rappelsStructure.surChoixMesure) {
         rappelsStructure.surChoixMesure(index);
+      }
+    });
+    brancherAppuiLong(bouton, () => {
+      if (rappelsStructure.surAppuiLongRang) {
+        rappelsStructure.surAppuiLongRang(rang);
       }
     });
     groupe.append(bouton);
@@ -223,6 +305,7 @@ function construireStructure() {
   });
   grille.append(boutonModifierStructure);
   majBoutonModifierStructure();
+  marquerBoucleStructure(boucleStructure.boucle, boucleStructure.choix);
   marquerMesure(positionStructure < liste.length ? positionStructure : 0);
 }
 

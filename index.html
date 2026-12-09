@@ -1,4 +1,4 @@
-<!-- Version : Lot N – 09/12/2026 -->
+<!-- Version : Lot O – 09/12/2026 -->
 <!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -20,6 +20,7 @@
       <div id="zoneInfos" role="status">
         <span id="positionMesure" class="infoBase" hidden></span>
         <span id="tempoCompte" class="infoBase" hidden></span>
+        <button id="tempoRepetition" class="infoBase" type="button" aria-label="Tempo ralenti, toucher pour le régler" hidden></button>
         <span id="indicateurChargement" class="messageBarre" hidden>Chargement…</span>
         <span id="etatSon" class="messageBarre" hidden></span>
         <span id="messageBibliotheque" class="messageBarre" hidden></span>
@@ -47,6 +48,11 @@
     <span id="consigneSections" role="status"></span>
     <button id="boutonALaSuite" type="button" hidden>À la suite</button>
     <button id="boutonTerminerSections" type="button">Terminer</button>
+  </div>
+
+  <div id="bandeauBoucle" hidden>
+    <span id="texteBoucle" role="status"></span>
+    <button id="boutonRetirerBoucle" type="button" aria-label="Arrêter la boucle">✕</button>
   </div>
 
   <main id="conteneur">
@@ -161,6 +167,7 @@
         <button id="boutonSections" type="button" disabled>Sections</button>
         <button id="boutonReglagesCompte" type="button" disabled>Réglages du compte</button>
         <button id="boutonVolumeClic" type="button">Volume du clic</button>
+        <button id="boutonRepetition" type="button">Répétition</button>
         <button id="boutonTempoOrigine" type="button" hidden>Tempo d'origine</button>
       </div>
       <input id="champFichier" type="file" accept=".gp,.gp3,.gp4,.gp5,.gpx,.musicxml,.xml,.mxl" hidden>
@@ -169,6 +176,22 @@
     <section id="panneauMetronome" class="panneau" hidden>
       <label for="volumeMetronome">Volume du clic : <span id="valeurVolumeMetronome">80 %</span></label>
       <input id="volumeMetronome" type="range" min="0" max="100" step="5" value="80">
+    </section>
+
+    <section id="panneauRepetition" class="panneau" aria-label="Répétition" hidden>
+      <label id="libelleTempo" for="curseurTempo">Tempo : 100 %</label>
+      <input id="curseurTempo" type="range" min="25" max="150" step="5" value="100">
+      <div class="boutonsRapides">
+        <button id="boutonTempoMoins" type="button">−5 %</button>
+        <button id="boutonTempoCent" type="button">100 %</button>
+        <button id="boutonTempoPlus" type="button">+5 %</button>
+      </div>
+      <p class="titreReglage">Décompte</p>
+      <div id="choixDecompte">
+        <button type="button" data-mesures="0">Aucun</button>
+        <button type="button" data-mesures="1">1 mesure</button>
+        <button type="button" data-mesures="2">2 mesures</button>
+      </div>
     </section>
 
     <section id="panneauCompte" class="panneau" hidden>

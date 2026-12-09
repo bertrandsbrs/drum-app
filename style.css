@@ -1,4 +1,4 @@
-/* Version : Lot N – 09/12/2026 */
+/* Version : Lot O – 09/12/2026 */
 
 * {
   box-sizing: border-box;
@@ -1734,4 +1734,112 @@ body.pleinEcran:not(.barreVisible) #bandeauPlaylist {
 .elementPl.morceau,
 .elementPl.titre {
   cursor: pointer;
+}
+
+/* ---------- Répétition : tempo, décompte, boucle (Lot O) ---------- */
+
+#libelleTempo {
+  display: block;
+  font-weight: 600;
+}
+
+#curseurTempo {
+  width: 100%;
+  height: 44px;
+}
+
+#choixDecompte {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.panneau #choixDecompte button {
+  padding: 0 4px;
+  color: #1c1c1e;
+  background: #f2f2f7;
+}
+
+.panneau #choixDecompte button[aria-pressed="true"] {
+  color: #ffffff;
+  background: #0a63c9;
+}
+
+/* « 75 % » dans la barre : toute la zone d'infos (44 px de haut) sert de bouton */
+#zoneInfos {
+  position: relative;
+}
+
+#barreOutils #tempoRepetition {
+  min-width: 0;
+  min-height: 0;
+  padding: 0 4px;
+  font-weight: 700;
+  color: #6d28d9;
+  background: none;
+}
+
+#barreOutils #tempoRepetition[hidden] {
+  display: none;
+}
+
+#tempoRepetition::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+#bandeauBoucle {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 6px 2px 10px;
+  color: #ffffff;
+  background: #5b21b6;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+#bandeauBoucle[hidden] {
+  display: none;
+}
+
+#boutonRetirerBoucle {
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  font: inherit;
+  font-size: 1.1rem;
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.18);
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+/* Appui long : pas de sélection de texte ni de menu du navigateur */
+.caseStructure,
+.enteteStructure,
+#zonePartition {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* Tuiles de la boucle : contour en pointillé (la case jaune reste visible) ; début choisi : contour épais */
+.caseStructure.dansBoucle {
+  outline: 2px dashed #5b21b6;
+  outline-offset: 0;
+}
+
+.caseStructure.debutBoucle {
+  outline: 4px solid #5b21b6;
+  outline-offset: -1px;
+}
+
+/* Mesures de la boucle surlignées sur la partition */
+.at-selection div {
+  background: rgba(109, 40, 217, 0.14);
 }
