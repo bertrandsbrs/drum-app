@@ -1,13 +1,15 @@
-// Version : Lot I – 08/12/2026
+// Version : Lot K – 09/12/2026
 
 // Bibliothèque des morceaux importés : IndexedDB, base « drumapp », magasin « morceaux ».
 // Champs d'un morceau (dans l'ordre) : id, titre, artiste, nomFichier, dateImport (ISO), fichier (ArrayBuffer),
 // sections (tableau, absent = aucune section), piste (index dans le fichier, absent = batterie, sinon 1re piste),
 // notation ('fichier' | 'partition' | 'tablature' | 'lesdeux', absent = 'fichier').
+// Depuis le Lot K (base version 2), un second magasin « playlists » garde les playlists (voir plus bas).
 
 const NOM_BASE = 'drumapp';
-const VERSION_BASE = 1;
+const VERSION_BASE = 2;
 const NOM_MAGASIN = 'morceaux';
+const NOM_MAGASIN_PLAYLISTS = 'playlists';
 
 function ouvrirBase() {
   return new Promise((resoudre, rejeter) => {
@@ -20,6 +22,10 @@ function ouvrirBase() {
       const base = demande.result;
       if (!base.objectStoreNames.contains(NOM_MAGASIN)) {
         base.createObjectStore(NOM_MAGASIN, { keyPath: 'id' });
+      }
+      // Version 2 : magasin des playlists, sans toucher aux morceaux
+      if (!base.objectStoreNames.contains(NOM_MAGASIN_PLAYLISTS)) {
+        base.createObjectStore(NOM_MAGASIN_PLAYLISTS, { keyPath: 'id' });
       }
     };
     demande.onsuccess = () => resoudre(demande.result);
@@ -140,4 +146,65 @@ function enregistrerAffichage(id, piste, notation) {
       }
     };
   });
+}
+
+// ---------- Playlists (Lot K) ----------
+// Fiche d'une playlist (champs dans l'ordre) : id, nom, date ('AAAA-MM-JJ' ou ''), dateCreation (ISO),
+// elements (tableau), position (index de l'élément en cours, 0 par défaut).
+// Un élément : { type: 'morceau', idMorceau, titre, joue } | { type: 'titre', titre, joue } | { type: 'separateur', nom }.
+// Supprimer un morceau de la bibliothèque ne touche pas aux playlists (l'élément garde son titre).
+
+// Comme dansMagasin, sur le magasin « playlists »
+async function dansMagasinPlaylists(mode, action) {
+  const base = await ouvrirBase();
+  return new Promise((resoudre, rejeter) => {
+    const transaction = base.transaction(NOM_MAGASIN_PLAYLISTS, mode);
+    let resultat;
+    try {
+      resultat = action(transaction.objectStore(NOM_MAGASIN_PLAYLISTS));
+    } catch (erreur) {
+      base.close();
+      rejeter(erreur);
+      return;
+    }
+    transaction.oncomplete = () => {
+      base.close();
+      resoudre(resultat && 'result' in resultat ? resultat.result : resultat);
+    };
+    transaction.onerror = () => {
+      base.close();
+      rejeter(transaction.error);
+    };
+    transaction.onabort = () => {
+      base.close();
+      rejeter(transaction.error || new Error('Transaction annulée'));
+    };
+  });
+}
+
+// Liste des playlists triées par date puis nom, sans le détail des éléments (nombre = morceaux et titres, sans les séparateurs)
+async function listerPlaylists() {
+  const playlists = await dansMagasinPlaylists('readonly', (magasin) => magasin.getAll());
+  return playlists
+    .map((p) => ({
+      id: p.id,
+      nom: p.nom,
+      date: p.date || '',
+      nombre: (p.elements || []).filter((e) => e.type !== 'separateur').length
+    }))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.nom.localeCompare(b.nom, 'fr', { sensitivity: 'base' }));
+}
+
+// Une playlist complète, ou undefined si elle n'existe plus
+function lirePlaylist(id) {
+  return dansMagasinPlaylists('readonly', (magasin) => magasin.get(id));
+}
+
+// Écrit la fiche entière
+function enregistrerPlaylist(playlist) {
+  return dansMagasinPlaylists('readwrite', (magasin) => magasin.put(playlist));
+}
+
+function supprimerPlaylist(id) {
+  return dansMagasinPlaylists('readwrite', (magasin) => magasin.delete(id));
 }

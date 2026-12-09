@@ -1,4 +1,4 @@
-<!-- Version : Lot J – 09/12/2026 -->
+<!-- Version : Lot K – 09/12/2026 -->
 <!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -66,6 +66,34 @@
       <ul id="listeMorceaux"></ul>
     </section>
 
+    <section id="ecranPlaylists" class="ecranListe" aria-label="Playlists" hidden>
+      <div class="enteteBibliotheque">
+        <h1>Playlists</h1>
+        <button id="boutonFermerPlaylists" type="button" hidden>Retour à la partition</button>
+      </div>
+      <button id="boutonNouvellePlaylist" class="plein" type="button">Nouvelle playlist</button>
+      <div id="formulairePlaylist" hidden></div>
+      <p id="playlistsVides" class="videPl" hidden>Aucune playlist. Touche « Nouvelle playlist » pour en créer une.</p>
+      <ul id="listePlaylists" class="listePl"></ul>
+    </section>
+
+    <section id="ecranPlaylist" class="ecranListe" aria-label="Playlist" hidden>
+      <div class="entetePlaylist">
+        <button id="boutonRetourListe" type="button" class="gris" aria-label="Retour aux playlists">←</button>
+        <button id="boutonModifierPlaylist" type="button" class="titrePlaylist" aria-label="Modifier le nom et la date">
+          <span id="nomPlaylist"></span>
+          <small id="datePlaylist" hidden></small>
+        </button>
+      </div>
+      <div id="formulaireEntete" hidden></div>
+      <p id="playlistVide" class="videPl" hidden>Playlist vide. Touche « Ajouter » pour commencer.</p>
+      <ul id="elementsPlaylist" class="listePl"></ul>
+      <div id="piedPlaylist"><button id="boutonAjouterElement" type="button" class="plein">Ajouter</button></div>
+    </section>
+
+    <div id="voileFeuillePlaylist" hidden></div>
+    <div id="feuillePlaylists" role="dialog" aria-label="Choix" hidden></div>
+
     <div id="planMorceau" aria-label="Plan du morceau" hidden>
       <div id="blocsPlan"></div>
       <div id="reperePlan"></div>
@@ -89,6 +117,8 @@
       <p id="ecartCompte" class="aide" hidden></p>
       <div class="entreesMenu">
         <button id="boutonBibliotheque" type="button">Bibliothèque</button>
+        <button id="boutonPlaylists" type="button">Playlists</button>
+        <button id="boutonAjouterPlaylist" type="button" disabled>Ajouter à une playlist</button>
         <button id="boutonOuvrir" type="button">Importer</button>
         <button id="boutonMixage" type="button" aria-label="Mixage des instruments" disabled>Mixage</button>
         <button id="boutonModeAffichage" type="button">Page</button>
@@ -153,6 +183,7 @@
   <script src="compte.js"></script>
   <script src="sections.js"></script>
   <script src="structure.js"></script>
+  <script src="playlists.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-// Version : Lot J – 09/12/2026
+// Version : Lot K – 09/12/2026
 
 let api = null;
 let nomFichierCourant = '';
@@ -252,6 +252,8 @@ function majBoutonsLecture() {
   }
   document.getElementById('boutonMixage').disabled = !partitionAffichee;
   document.getElementById('boutonVueStructure').disabled = !partitionAffichee || editionSectionsActive();
+  // Ajouter à une playlist : il faut un morceau de la bibliothèque ouvert
+  document.getElementById('boutonAjouterPlaylist').disabled = !(partitionAffichee && idMorceauCourant);
   if (!partitionAffichee) {
     afficherStructure(false);
   }
@@ -1317,7 +1319,7 @@ function initialiserMenu() {
   document.getElementById('boutonMenu').addEventListener('click', () => basculerPanneau('menuPrincipal'));
   document.getElementById('voileMenu').addEventListener('click', fermerPanneaux);
   // Ces entrées referment le menu (leur action propre est branchée ailleurs)
-  ['boutonBibliotheque', 'boutonOuvrir', 'boutonTempoOrigine'].forEach((id) => {
+  ['boutonBibliotheque', 'boutonPlaylists', 'boutonAjouterPlaylist', 'boutonOuvrir', 'boutonTempoOrigine'].forEach((id) => {
     document.getElementById(id).addEventListener('click', fermerPanneaux);
   });
 }
@@ -1404,6 +1406,32 @@ function initialiserLienSections() {
     surFinEdition: majBoutonsLecture
   });
   document.getElementById('boutonSections').addEventListener('click', ouvrirEditionSections);
+}
+
+// ---------- Playlists : lien entre playlists.js et le reste de l'app ----------
+
+function initialiserLienPlaylists() {
+  initialiserPlaylists({
+    // Ouvrir les playlists arrête la lecture, comme la bibliothèque
+    surOuverture: () => {
+      fermerPanneaux();
+      quitterEditionSections();
+      try {
+        arreterLecture();
+      } catch (erreur) {
+        // rien à arrêter
+      }
+    },
+    partitionAffichee: () => partitionAffichee,
+    surRetourPartition: masquerBibliotheque,
+    afficherMessage: afficherMessageBibliotheque
+  });
+  document.getElementById('boutonPlaylists').addEventListener('click', afficherPlaylists);
+  document.getElementById('boutonAjouterPlaylist').addEventListener('click', () => {
+    if (idMorceauCourant) {
+      ouvrirChoixPlaylist(idMorceauCourant);
+    }
+  });
 }
 
 // ---------- Lecture en plein écran ----------
@@ -1734,6 +1762,7 @@ function initialiserCommandes() {
   initialiserDefilement();
   initialiserLienSections();
   initialiserLienStructure();
+  initialiserLienPlaylists();
 }
 
 // ---------- Ouverture d'un fichier ----------
@@ -1877,7 +1906,13 @@ async function rafraichirBibliotheque() {
         idEnConfirmation = morceau.id;
         rafraichirBibliotheque();
       });
-      ligne.append(ouvrir, supprimer);
+      const ajouter = document.createElement('button');
+      ajouter.type = 'button';
+      ajouter.className = 'ajouterPlaylist';
+      ajouter.setAttribute('aria-label', 'Ajouter « ' + morceau.titre + ' » à une playlist');
+      ajouter.textContent = '+';
+      ajouter.addEventListener('click', () => ouvrirChoixPlaylist(morceau.id));
+      ligne.append(ouvrir, ajouter, supprimer);
     }
     liste.append(ligne);
   });
@@ -1949,7 +1984,10 @@ function initialiserBibliotheque() {
     navigator.storage.persist().catch(() => {});
   }
   document.getElementById('boutonBibliotheque').addEventListener('click', () => {
-    if (bibliothequeVisible() && partitionAffichee) {
+    if (playlistsVisible()) {
+      masquerPlaylists(); // les écrans de playlists sont au-dessus de la bibliothèque
+      afficherBibliotheque();
+    } else if (bibliothequeVisible() && partitionAffichee) {
       masquerBibliotheque();
     } else {
       afficherBibliotheque();
