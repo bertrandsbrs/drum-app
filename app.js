@@ -1,4 +1,4 @@
-// Version : Correctif 45 – 09/12/2026
+// Version : Correctif 50 – 09/12/2026
 
 let api = null;
 let nomFichierCourant = '';
@@ -302,6 +302,9 @@ function surSonCharge() {
 function surLecteurPret() {
   lecteurPret = true;
   majBoutonsLecture();
+  if (partitionAffichee) {
+    construireStructure(); // la table des temps (reprises) est sûrement prête : la grille suit l'ordre joué
+  }
 }
 
 // Icône du bouton : pause pendant la lecture, triangle sinon
@@ -397,6 +400,49 @@ function tickDeLaMesure(index) {
   return passageDeLaMesure(index).debut;
 }
 
+// Mesures JOUÉES, dans l'ordre de lecture (reprises dépliées) : [{ index, debut, fin }]
+// (`index` = mesure écrite, `debut` / `fin` = ticks de lecture). Source : la table des temps d'alphaTab
+// (`api.tickCache.masterBars`) ; secours : une entrée par mesure écrite. Mise en cache quand elle vient de la table.
+let mesuresJoueesCache = { score: null, liste: null };
+
+function listeMesuresJouees() {
+  if (!api || !api.score) {
+    return [];
+  }
+  if (mesuresJoueesCache.score === api.score && mesuresJoueesCache.liste) {
+    return mesuresJoueesCache.liste;
+  }
+  try {
+    const table = api.tickCache && api.tickCache.masterBars;
+    if (table && table.length) {
+      const liste = table.map((passage) => ({ index: passage.masterBar.index, debut: passage.start, fin: passage.end }));
+      mesuresJoueesCache = { score: api.score, liste: liste };
+      return liste;
+    }
+  } catch (erreur) {
+    // table des temps indisponible : on retombe sur les mesures écrites
+  }
+  return api.score.masterBars.map((mesure, i) => ({ index: i, debut: mesure.start, fin: mesure.start + mesure.calculateDuration() }));
+}
+
+// Rang (dans listeMesuresJouees) de la mesure jouée au tick de lecture donné, ou -1
+function rangJoueAuTick(tick) {
+  const liste = listeMesuresJouees();
+  let bas = 0;
+  let haut = liste.length - 1;
+  while (bas <= haut) {
+    const milieu = (bas + haut) >> 1;
+    if (tick < liste[milieu].debut) {
+      haut = milieu - 1;
+    } else if (tick >= liste[milieu].fin) {
+      bas = milieu + 1;
+    } else {
+      return milieu;
+    }
+  }
+  return -1;
+}
+
 // Met à jour « Mesure X / Y » à chaque déplacement (lecture ou toucher sur la partition)
 function surPositionChangee(evenement) {
   const position = mesureAuTick(evenement.currentTick);
@@ -404,19 +450,28 @@ function surPositionChangee(evenement) {
     return;
   }
   const i = position.index;
-  afficherPositionMesure(i + 1);
+  const rang = rangJoueAuTick(evenement.currentTick);
+  afficherPositionMesure(i + 1, rang >= 0 ? rang : undefined);
   majPositionSections(i, position.fraction);
-  majPositionStructure(i);
+  if (rang >= 0) {
+    majPositionStructureAuRang(rang);
+  } else {
+    majPositionStructure(i);
+  }
   majAvanceeStructure(position.fraction);
   majSuivantPlaylist(i);
 }
 
 // Vue Structure, mesure dans une section : « Refrain 2 · 3/8 » (position dans la section) ; sinon « M 27/80 »
-function afficherPositionMesure(numero) {
+// En vue Structure, la position est celle de la tuile dans sa rangée (rang joué : « Couplet · 6/8 » au 2e passage)
+function afficherPositionMesure(numero, rang) {
   const position = document.getElementById('positionMesure');
-  const section = structureVisible() ? sectionALaMesure(numero - 1) : null;
-  position.textContent = section
-    ? nomAffiche(section) + ' · ' + (numero - section.debut) + '/' + (section.fin - section.debut + 1)
+  let info = null;
+  if (structureVisible()) {
+    info = infoRangeeStructure(rang === undefined ? rangPourMesureStructure(numero - 1) : rang);
+  }
+  position.textContent = info && info.section
+    ? nomAffiche(info.section) + ' · ' + info.position + '/' + info.total
     : 'M ' + numero + '/' + nombreMesures;
   position.hidden = false;
   document.getElementById('pastilleMesure').textContent = position.textContent;
@@ -1455,6 +1510,20 @@ function allerALaSection(section) {
 }
 
 // Vue Structure : toucher une case place seulement le curseur (la lecture n'est pas lancée)
+// Vue Structure : toucher une tuile (ou l'en-tête d'une rangée) place le curseur sur ce PASSAGE précis (rang joué)
+function allerAuRang(rang) {
+  const mesure = listeMesuresJouees()[rang];
+  if (!api || !api.score || !mesure) {
+    return;
+  }
+  annulerCompteEnCours();
+  api.tickPosition = mesure.debut;
+  afficherPositionMesure(mesure.index + 1, rang);
+  majPositionSections(mesure.index, 0);
+  majPositionStructureAuRang(rang);
+  majSuivantPlaylist(mesure.index);
+}
+
 function allerALaMesure(index) {
   const mesure = api && api.score && api.score.masterBars[index];
   if (!mesure) {
@@ -1491,6 +1560,8 @@ function basculerVueStructure() {
 
 function initialiserLienStructure() {
   initialiserStructure({
+    lireMesuresJouees: listeMesuresJouees,
+    surChoixRang: allerAuRang,
     surChoixMesure: allerALaMesure,
     surChoixSection: allerALaSection,
     surModifierSections: ouvrirEditionSections
@@ -1502,6 +1573,7 @@ function initialiserLienSections() {
   initialiserSections({
     surChangement: sauverSections,
     surChoixSection: allerALaSection,
+    compterMesuresJouees: (debut, fin) => listeMesuresJouees().filter((m) => m.index >= debut && m.index <= fin).length,
     surSelection: marquerSelectionStructure,
     surFinEdition: majBoutonsLecture
   });

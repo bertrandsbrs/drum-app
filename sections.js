@@ -1,4 +1,4 @@
-// Version : Lot N – 09/12/2026
+// Version : Correctif 50 – 09/12/2026
 
 // Sections colorées : modèle, dessin sur la partition, édition, plan du morceau.
 // Utilise l'objet `api` d'alphaTab ; ne connaît pas la bibliothèque (app.js fait le lien).
@@ -20,7 +20,7 @@ const TYPES_SECTION = {
 let listeSections = [];
 let partitionDessinee = false; // vrai quand la partition affichée peut recevoir les sections
 let zonesNoms = []; // noms dessinés : { section, x, y, l, h } (pour les toucher en édition)
-let rappelsSections = {}; // surChangement(liste), surChoixSection(section), surFinEdition(), surSelection(selection)
+let rappelsSections = {}; // surChangement(liste), surChoixSection(section), surFinEdition(), surSelection(selection), compterMesuresJouees(debut, fin)
 let suiteProposee = null; // mesure proposée par « À la suite » (index), ou null
 let edition = null; // mode édition : { debut, fin, choisie } ; null hors édition
 let dernierePosition = { index: 0, fraction: 0 };
@@ -448,9 +448,13 @@ function titreFeuille(feuille, texte) {
 
 function texteMesures(debut, fin) {
   const nombre = fin - debut + 1;
-  return debut === fin
-    ? '1 mesure (n° ' + (debut + 1) + ')'
-    : nombre + ' mesures (n° ' + (debut + 1) + ' à ' + (fin + 1) + ')';
+  const numeros = debut === fin ? '(n° ' + (debut + 1) + ')' : '(n° ' + (debut + 1) + ' à ' + (fin + 1) + ')';
+  // Avec une reprise, la section est jouée plus de fois qu'elle n'est écrite : « 8 mesures jouées (n° 3 à 6) »
+  const jouees = rappelsSections.compterMesuresJouees ? rappelsSections.compterMesuresJouees(debut, fin) : nombre;
+  if (jouees !== nombre) {
+    return jouees + ' mesures jouées ' + numeros;
+  }
+  return (nombre === 1 ? '1 mesure ' : nombre + ' mesures ') + numeros;
 }
 
 // Feuille de modification de la section qui commence à la mesure `debut` (en-tête touché sur les tuiles)

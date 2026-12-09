@@ -1,4 +1,4 @@
-// Version : Lot N – 09/12/2026
+// Version : Correctif 50 – 09/12/2026
 
 // Vue Structure : grille de mesures, une rangée par section, et suivi de la lecture.
 // Utilise l'objet `api` d'alphaTab et les fonctions de sections.js (lireSections, nomAffiche, TYPES_SECTION,
@@ -8,12 +8,14 @@
 
 const MESURES_PAR_GROUPE = 4;
 
-let rappelsStructure = {}; // surChoixMesure(index), surChoixSection(section), surModifierSections()
+let rappelsStructure = {}; // surChoixRang(rang), surChoixMesure(index), surChoixSection(section), surModifierSections(), lireMesuresJouees()
 let signatureStructure = ''; // contenu de la grille actuelle (évite de la refaire pour rien)
-let casesStructure = []; // case de chaque mesure
-let rangeesStructure = []; // rangée de chaque mesure : { element, nom }
-let mesureEnCoursStructure = -1; // index de la mesure marquée en jaune
-let positionStructure = 0; // dernière position reçue (pour remarquer la mesure après une reconstruction)
+let casesStructure = []; // tuile de chaque mesure jouée (indexée par rang joué)
+let rangeesStructure = []; // rangée de chaque mesure jouée : { element, nom, section, premierRang, nombre }
+let rangsParIndexStructure = []; // pour chaque mesure écrite, les rangs joués de ses passages
+let mesuresJoueesStructure = []; // [{ index, debut, fin }] dans l'ordre de lecture
+let mesureEnCoursStructure = -1; // rang joué marqué en jaune
+let positionStructure = 0; // dernier rang reçu (pour remarquer la tuile après une reconstruction)
 let boutonModifierStructure = null; // bouton « Modifier les sections » en bas de la grille
 let casesChoisiesStructure = []; // cases marquées « choisie » pendant l'édition
 let avanceeStructure = 0; // dernière avancée posée dans la case en cours (0 à 1)
@@ -50,10 +52,14 @@ function majBoutonVue(structureAffichee) {
 }
 
 // ---------- Construction de la grille ----------
+// Une tuile par mesure JOUÉE (tâche 50) : reprises, 1re / 2e fins, D.S. / coda dépliées, dans l'ordre de lecture.
+// Les tuiles, les rangées et la mesure en cours sont indexées par RANG JOUÉ ; `index` = mesure écrite (0 = mesure 1).
+// Les sections restent posées sur les mesures écrites : une section couvre tous ses passages.
 
-// `nombre` : nombre de mesures de la rangée, affiché après le nom (« · 8 mes. »)
+// `nombre` : nombre de tuiles de la rangée, affiché après le nom (« · 8 mes. »)
 // `section` : la section de la rangée (son en-tête devient un bouton), ou null hors section
-function creerRangee(libelle, couleurs, nombre, section) {
+// `premierRang` : rang joué de sa 1re tuile (toucher l'en-tête = aller à ce passage)
+function creerRangee(libelle, couleurs, nombre, section, premierRang) {
   const rangee = document.createElement('div');
   rangee.className = 'rangeeStructure';
   const entete = document.createElement(section ? 'button' : 'div');
@@ -65,8 +71,10 @@ function creerRangee(libelle, couleurs, nombre, section) {
     entete.addEventListener('click', () => {
       if (editionSectionsActive()) {
         modifierSectionEdition(debutSection); // en édition : feuille de modification de la section
+      } else if (rappelsStructure.surChoixRang) {
+        rappelsStructure.surChoixRang(premierRang); // sinon : le curseur va au début de ce passage
       } else if (rappelsStructure.surChoixSection) {
-        rappelsStructure.surChoixSection(section); // sinon : le curseur va au début de la section
+        rappelsStructure.surChoixSection(section);
       }
     });
   }
@@ -83,14 +91,15 @@ function creerRangee(libelle, couleurs, nombre, section) {
   const cases = document.createElement('div');
   cases.className = 'casesStructure';
   rangee.append(entete, cases);
-  return { element: rangee, nom: nom, cases: cases };
+  return { element: rangee, nom: nom, cases: cases, section: section, premierRang: premierRang, nombre: nombre };
 }
 
-// Ajoute les mesures debut..fin (incluses) à une rangée, groupées par 4
-function remplirRangee(rangee, debut, fin, section) {
+// Ajoute les tuiles des rangs `rangs` (liste de rangs joués) à une rangée, groupées par 4
+function remplirRangee(rangee, rangs, section) {
   let groupe = null;
-  for (let i = debut; i <= fin; i++) {
-    if (!groupe || (i - debut) % MESURES_PAR_GROUPE === 0) {
+  rangs.forEach((rang, position) => {
+    const index = mesuresJoueesStructure[rang].index;
+    if (!groupe || position % MESURES_PAR_GROUPE === 0) {
       groupe = document.createElement('div');
       groupe.className = 'groupeStructure';
       rangee.cases.append(groupe);
@@ -99,42 +108,63 @@ function remplirRangee(rangee, debut, fin, section) {
     bouton.type = 'button';
     bouton.className = 'caseStructure';
     // Numéro = position dans la rangée (recommence à 1 à chaque section)
-    bouton.textContent = String(i - debut + 1);
-    bouton.setAttribute('aria-label', 'Mesure ' + (i - debut + 1)
-      + (section ? ' de ' + nomAffiche(section) : ' hors section') + ', n° ' + (i + 1));
+    bouton.textContent = String(position + 1);
+    bouton.setAttribute('aria-label', 'Mesure ' + (position + 1)
+      + (section ? ' de ' + nomAffiche(section) : ' hors section') + ', n° ' + (index + 1));
     if (section) {
       const couleurs = TYPES_SECTION[section.type];
       bouton.style.setProperty('--fond', couleurs.fond);
       bouton.style.setProperty('--bord', couleurs.texte);
       bouton.style.setProperty('--texte', couleurs.texte);
     }
-    const index = i;
     bouton.addEventListener('click', () => {
       if (editionSectionsActive()) {
-        choisirMesureEdition(index); // en édition : choix de la 1re puis de la dernière mesure
+        choisirMesureEdition(index); // en édition : choix de la 1re puis de la dernière mesure (écrites)
+      } else if (rappelsStructure.surChoixRang) {
+        rappelsStructure.surChoixRang(rang); // le passage touché, pas forcément le 1er
       } else if (rappelsStructure.surChoixMesure) {
         rappelsStructure.surChoixMesure(index);
       }
     });
     groupe.append(bouton);
-    casesStructure[i] = bouton;
-    rangeesStructure[i] = rangee;
-  }
+    casesStructure[rang] = bouton;
+    rangeesStructure[rang] = rangee;
+    if (!rangsParIndexStructure[index]) {
+      rangsParIndexStructure[index] = [];
+    }
+    rangsParIndexStructure[index].push(rang);
+  });
 }
 
-// Refait la grille depuis les mesures du morceau et les sections posées
+// Mesures jouées : donnée par app.js (table des temps d'alphaTab) ; sans elle, une entrée par mesure écrite
+function lireListeJouee(total) {
+  const liste = rappelsStructure.lireMesuresJouees ? rappelsStructure.lireMesuresJouees() : null;
+  if (liste && liste.length) {
+    return liste;
+  }
+  const ecrites = [];
+  for (let i = 0; i < total; i++) {
+    ecrites.push({ index: i });
+  }
+  return ecrites;
+}
+
+// Refait la grille depuis les mesures jouées du morceau et les sections posées
 function construireStructure() {
   const total = api && api.score ? api.score.masterBars.length : 0;
   const sections = lireSections();
-  const signature = total + '|' + JSON.stringify(sections);
+  const liste = total === 0 ? [] : lireListeJouee(total);
+  const signature = total + '|' + liste.length + '|' + liste.map((m) => m.index).join(',') + '|' + JSON.stringify(sections);
   if (signature === signatureStructure) {
     return;
   }
   signatureStructure = signature;
+  mesuresJoueesStructure = liste;
   const grille = document.getElementById('grilleStructure');
   grille.textContent = '';
   casesStructure = [];
   rangeesStructure = [];
+  rangsParIndexStructure = [];
   casesChoisiesStructure = [];
   boutonModifierStructure = null;
   mesureEnCoursStructure = -1;
@@ -142,37 +172,39 @@ function construireStructure() {
     return;
   }
 
-  // Ligne de résumé au-dessus de la grille : « 72 mesures · 11 sections »
+  // Ligne de résumé au-dessus de la grille : « 72 mesures · 11 sections » (mesures jouées)
   const nombreSections = sections.filter((section) => section.debut < total).length;
   const resume = document.createElement('p');
   resume.className = 'resumeStructure';
-  resume.textContent = total + (total > 1 ? ' mesures' : ' mesure')
+  resume.textContent = liste.length + (liste.length > 1 ? ' mesures' : ' mesure')
     + (nombreSections > 0 ? ' · ' + nombreSections + (nombreSections > 1 ? ' sections' : ' section') : '');
   grille.append(resume);
 
-  // Une rangée par section, et des rangées « — » pour les mesures qui n'en ont pas
-  let suivante = 0; // première mesure pas encore placée
-  const horsSection = (debut, fin) => {
-    if (fin >= debut) {
-      const rangee = creerRangee('—', null, fin - debut + 1, null);
-      rangee.element.classList.add('horsSection');
-      remplirRangee(rangee, debut, fin, null);
-      grille.append(rangee.element);
+  // Une rangée par section (nouvelle rangée seulement quand la section change), « — » hors section
+  const sectionDe = (index) => sections.find((s) => index >= s.debut && index <= s.fin) || null;
+  const groupes = []; // { section, rangs }
+  liste.forEach((mesure, rang) => {
+    const section = sectionDe(mesure.index);
+    const dernier = groupes[groupes.length - 1];
+    if (dernier && (dernier.section ? dernier.section.debut : -1) === (section ? section.debut : -1)) {
+      dernier.rangs.push(rang);
+    } else {
+      groupes.push({ section: section, rangs: [rang] });
     }
-  };
-  sections.forEach((section) => {
-    if (section.debut >= total) {
-      return;
-    }
-    horsSection(suivante, section.debut - 1);
-    const fin = Math.min(section.fin, total - 1);
-    const rangee = creerRangee(nomAffiche(section), TYPES_SECTION[section.type], fin - section.debut + 1, section);
-    rangee.element.dataset.debut = String(section.debut);
-    remplirRangee(rangee, section.debut, fin, section);
-    grille.append(rangee.element);
-    suivante = fin + 1;
   });
-  horsSection(suivante, total - 1);
+  groupes.forEach((groupe) => {
+    const section = groupe.section;
+    const rangee = section
+      ? creerRangee(nomAffiche(section), TYPES_SECTION[section.type], groupe.rangs.length, section, groupe.rangs[0])
+      : creerRangee('—', null, groupe.rangs.length, null, groupe.rangs[0]);
+    if (section) {
+      rangee.element.dataset.debut = String(section.debut);
+    } else {
+      rangee.element.classList.add('horsSection');
+    }
+    remplirRangee(rangee, groupe.rangs, section);
+    grille.append(rangee.element);
+  });
 
   if (sections.length === 0) {
     const aide = document.createElement('p');
@@ -191,7 +223,26 @@ function construireStructure() {
   });
   grille.append(boutonModifierStructure);
   majBoutonModifierStructure();
-  marquerMesure(positionStructure);
+  marquerMesure(positionStructure < liste.length ? positionStructure : 0);
+}
+
+// Position d'un rang dans sa rangée, pour la barre et la pastille : { section, position, total } (section null hors section)
+function infoRangeeStructure(rang) {
+  const rangee = rangeesStructure[rang];
+  if (!rangee) {
+    return null;
+  }
+  return { section: rangee.section, position: rang - rangee.premierRang + 1, total: rangee.nombre };
+}
+
+// Rang à utiliser pour la mesure écrite `index` : la mesure en cours si c'est elle, sinon son 1er passage
+function rangPourMesureStructure(index) {
+  const courant = mesuresJoueesStructure[mesureEnCoursStructure];
+  if (courant && courant.index === index) {
+    return mesureEnCoursStructure;
+  }
+  const rangs = rangsParIndexStructure[index];
+  return rangs && rangs.length ? rangs[0] : -1;
 }
 
 // ---------- Suivi de la lecture ----------
@@ -236,13 +287,19 @@ function marquerMesure(index) {
   }
 }
 
-// `index` : mesure en cours (0 = mesure 1). Appelée à chaque changement de position.
+// `index` : mesure écrite en cours (0 = mesure 1) ; marque la tuile en cours si c'est elle, sinon son 1er passage.
 function majPositionStructure(index) {
-  positionStructure = index;
-  if (index === mesureEnCoursStructure && casesStructure[index] && casesStructure[index].classList.contains('enCours')) {
+  const rang = rangPourMesureStructure(index);
+  majPositionStructureAuRang(rang >= 0 ? rang : index);
+}
+
+// `rang` : rang joué en cours (suivi de la lecture, toucher d'une tuile). Appelée à chaque changement de position.
+function majPositionStructureAuRang(rang) {
+  positionStructure = rang;
+  if (rang === mesureEnCoursStructure && casesStructure[rang] && casesStructure[rang].classList.contains('enCours')) {
     return; // rien n'a changé : pas de travail à chaque tick
   }
-  marquerMesure(index);
+  marquerMesure(rang);
   garderCaseVisible();
 }
 
@@ -263,11 +320,14 @@ function marquerSelectionStructure(selection) {
     return;
   }
   for (let i = selection.debut; i <= selection.fin; i++) {
-    const c = casesStructure[i];
-    if (c) {
-      c.classList.add('choisie');
-      casesChoisiesStructure.push(c);
-    }
+    // toutes les tuiles de la mesure écrite (ses différents passages)
+    (rangsParIndexStructure[i] || []).forEach((rang) => {
+      const c = casesStructure[rang];
+      if (c) {
+        c.classList.add('choisie');
+        casesChoisiesStructure.push(c);
+      }
+    });
   }
 }
 
