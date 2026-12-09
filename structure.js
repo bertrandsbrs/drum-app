@@ -1,17 +1,21 @@
-// Version : Lot M – 09/12/2026
+// Version : Lot N – 09/12/2026
 
 // Vue Structure : grille de mesures, une rangée par section, et suivi de la lecture.
-// Utilise l'objet `api` d'alphaTab et les fonctions de sections.js (lireSections, nomAffiche, TYPES_SECTION).
-// Ne connaît pas la bibliothèque : app.js fait le lien (rappel surChoixMesure).
+// Utilise l'objet `api` d'alphaTab et les fonctions de sections.js (lireSections, nomAffiche, TYPES_SECTION,
+// editionSectionsActive, choisirMesureEdition, modifierSectionEdition).
+// Ne connaît pas la bibliothèque : app.js fait le lien (rappels surChoixMesure, surChoixSection, surModifierSections).
+// Depuis le Lot N, c'est aussi le point d'entrée de l'édition des sections sur les tuiles.
 
 const MESURES_PAR_GROUPE = 4;
 
-let rappelsStructure = {}; // surChoixMesure(index)
+let rappelsStructure = {}; // surChoixMesure(index), surChoixSection(section), surModifierSections()
 let signatureStructure = ''; // contenu de la grille actuelle (évite de la refaire pour rien)
 let casesStructure = []; // case de chaque mesure
 let rangeesStructure = []; // rangée de chaque mesure : { element, nom }
 let mesureEnCoursStructure = -1; // index de la mesure marquée en jaune
 let positionStructure = 0; // dernière position reçue (pour remarquer la mesure après une reconstruction)
+let boutonModifierStructure = null; // bouton « Modifier les sections » en bas de la grille
+let casesChoisiesStructure = []; // cases marquées « choisie » pendant l'édition
 let avanceeStructure = 0; // dernière avancée posée dans la case en cours (0 à 1)
 
 // ---------- Affichage ----------
@@ -29,20 +33,43 @@ function afficherStructure(visible) {
   vue.hidden = !visible;
   document.getElementById('zonePartition').classList.toggle('sousStructure', visible);
   document.body.classList.toggle('vueStructure', visible);
-  document.getElementById('boutonVueStructure').setAttribute('aria-pressed', visible ? 'true' : 'false');
+  majBoutonVue(visible);
   if (visible) {
     garderCaseVisible();
   }
 }
 
+// Le bouton de la barre montre la vue où l'on va : grille si la partition est affichée, partition si la Structure l'est
+const ICONE_VOIR_STRUCTURE = '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M3 4h4v4H3zM9 4h4v4H9zM15 4h6v4h-6zM3 10h6v4H3zM11 10h5v4h-5zM18 10h3v4h-3zM3 16h4v4H3zM9 16h4v4H9z"/></svg>';
+const ICONE_VOIR_PARTITION = '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M3 3h18v2H3zM3 7h18v2H3zM3 11h18v2H3zM3 15h18v2H3zM3 19h18v2H3z"/></svg>';
+
+function majBoutonVue(structureAffichee) {
+  const bouton = document.getElementById('boutonVueStructure');
+  bouton.innerHTML = structureAffichee ? ICONE_VOIR_PARTITION : ICONE_VOIR_STRUCTURE;
+  bouton.setAttribute('aria-label', structureAffichee ? 'Voir la partition' : 'Voir la structure');
+}
+
 // ---------- Construction de la grille ----------
 
 // `nombre` : nombre de mesures de la rangée, affiché après le nom (« · 8 mes. »)
-function creerRangee(libelle, couleurs, nombre) {
+// `section` : la section de la rangée (son en-tête devient un bouton), ou null hors section
+function creerRangee(libelle, couleurs, nombre, section) {
   const rangee = document.createElement('div');
   rangee.className = 'rangeeStructure';
-  const entete = document.createElement('div');
+  const entete = document.createElement(section ? 'button' : 'div');
   entete.className = 'enteteStructure';
+  if (section) {
+    entete.type = 'button';
+    entete.classList.add('enteteBouton');
+    const debutSection = section.debut;
+    entete.addEventListener('click', () => {
+      if (editionSectionsActive()) {
+        modifierSectionEdition(debutSection); // en édition : feuille de modification de la section
+      } else if (rappelsStructure.surChoixSection) {
+        rappelsStructure.surChoixSection(section); // sinon : le curseur va au début de la section
+      }
+    });
+  }
   const nom = document.createElement('span');
   nom.className = 'nomStructure';
   nom.textContent = libelle;
@@ -83,7 +110,9 @@ function remplirRangee(rangee, debut, fin, section) {
     }
     const index = i;
     bouton.addEventListener('click', () => {
-      if (rappelsStructure.surChoixMesure) {
+      if (editionSectionsActive()) {
+        choisirMesureEdition(index); // en édition : choix de la 1re puis de la dernière mesure
+      } else if (rappelsStructure.surChoixMesure) {
         rappelsStructure.surChoixMesure(index);
       }
     });
@@ -106,6 +135,8 @@ function construireStructure() {
   grille.textContent = '';
   casesStructure = [];
   rangeesStructure = [];
+  casesChoisiesStructure = [];
+  boutonModifierStructure = null;
   mesureEnCoursStructure = -1;
   if (total === 0) {
     return;
@@ -123,7 +154,7 @@ function construireStructure() {
   let suivante = 0; // première mesure pas encore placée
   const horsSection = (debut, fin) => {
     if (fin >= debut) {
-      const rangee = creerRangee('—', null, fin - debut + 1);
+      const rangee = creerRangee('—', null, fin - debut + 1, null);
       rangee.element.classList.add('horsSection');
       remplirRangee(rangee, debut, fin, null);
       grille.append(rangee.element);
@@ -135,7 +166,7 @@ function construireStructure() {
     }
     horsSection(suivante, section.debut - 1);
     const fin = Math.min(section.fin, total - 1);
-    const rangee = creerRangee(nomAffiche(section), TYPES_SECTION[section.type], fin - section.debut + 1);
+    const rangee = creerRangee(nomAffiche(section), TYPES_SECTION[section.type], fin - section.debut + 1, section);
     rangee.element.dataset.debut = String(section.debut);
     remplirRangee(rangee, section.debut, fin, section);
     grille.append(rangee.element);
@@ -146,9 +177,20 @@ function construireStructure() {
   if (sections.length === 0) {
     const aide = document.createElement('p');
     aide.className = 'aideStructure';
-    aide.textContent = 'Pose des sections (☰ → Sections) pour voir la structure.';
+    aide.textContent = 'Pas encore de section : touche « Modifier les sections ».';
     grille.append(aide);
   }
+  boutonModifierStructure = document.createElement('button');
+  boutonModifierStructure.type = 'button';
+  boutonModifierStructure.className = 'boutonModifierStructure';
+  boutonModifierStructure.textContent = '✎ Modifier les sections';
+  boutonModifierStructure.addEventListener('click', () => {
+    if (rappelsStructure.surModifierSections) {
+      rappelsStructure.surModifierSections();
+    }
+  });
+  grille.append(boutonModifierStructure);
+  majBoutonModifierStructure();
   marquerMesure(positionStructure);
 }
 
@@ -202,6 +244,31 @@ function majPositionStructure(index) {
   }
   marquerMesure(index);
   garderCaseVisible();
+}
+
+// « Modifier les sections » : caché pendant l'édition, désactivé hors bibliothèque (comme ☰ → Sections)
+function majBoutonModifierStructure() {
+  if (!boutonModifierStructure) {
+    return;
+  }
+  boutonModifierStructure.hidden = editionSectionsActive();
+  boutonModifierStructure.disabled = document.getElementById('boutonSections').disabled;
+}
+
+// Mesures choisies pendant l'édition (`selection` : { debut, fin } ou null) : bord épais bleu
+function marquerSelectionStructure(selection) {
+  casesChoisiesStructure.forEach((c) => c.classList.remove('choisie'));
+  casesChoisiesStructure = [];
+  if (!selection) {
+    return;
+  }
+  for (let i = selection.debut; i <= selection.fin; i++) {
+    const c = casesStructure[i];
+    if (c) {
+      c.classList.add('choisie');
+      casesChoisiesStructure.push(c);
+    }
+  }
 }
 
 // `fraction` : avancement dans la mesure en cours (0 à 1) ; barre dans la case, rien si la vue est cachée

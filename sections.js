@@ -1,4 +1,4 @@
-// Version : Lot M – 09/12/2026
+// Version : Lot N – 09/12/2026
 
 // Sections colorées : modèle, dessin sur la partition, édition, plan du morceau.
 // Utilise l'objet `api` d'alphaTab ; ne connaît pas la bibliothèque (app.js fait le lien).
@@ -20,7 +20,8 @@ const TYPES_SECTION = {
 let listeSections = [];
 let partitionDessinee = false; // vrai quand la partition affichée peut recevoir les sections
 let zonesNoms = []; // noms dessinés : { section, x, y, l, h } (pour les toucher en édition)
-let rappelsSections = {}; // surChangement(liste), surChoixSection(section), surFinEdition()
+let rappelsSections = {}; // surChangement(liste), surChoixSection(section), surFinEdition(), surSelection(selection)
+let suiteProposee = null; // mesure proposée par « À la suite » (index), ou null
 let edition = null; // mode édition : { debut, fin, choisie } ; null hors édition
 let dernierePosition = { index: 0, fraction: 0 };
 
@@ -270,6 +271,7 @@ function quitterEditionSections() {
   if (voile) {
     voile.remove();
   }
+  masquerALaSuite();
   document.getElementById('bandeauSections').hidden = true;
   if (rappelsSections.surFinEdition) {
     rappelsSections.surFinEdition();
@@ -309,6 +311,15 @@ function toucherEnEdition(evenement) {
   if (index === null) {
     return;
   }
+  choisirMesureEdition(index);
+}
+
+// Une mesure choisie en édition (sur la partition ou sur les tuiles) : 1re mesure, puis dernière, puis choix du type
+function choisirMesureEdition(index) {
+  if (!edition) {
+    return;
+  }
+  masquerALaSuite();
   if (edition.choisie || edition.fin !== null) {
     annulerChoixSection(); // panneau ouvert : un toucher ailleurs recommence
   }
@@ -343,10 +354,16 @@ function dessinerSelection() {
   const calque = creerCalque('selectionSections');
   calque.textContent = '';
   if (!edition || edition.debut === null) {
+    if (rappelsSections.surSelection) {
+      rappelsSections.surSelection(null);
+    }
     return;
   }
   document.getElementById('partition').append(calque);
   const fin = edition.fin === null ? edition.debut : edition.fin;
+  if (rappelsSections.surSelection) {
+    rappelsSections.surSelection({ debut: edition.debut, fin: fin });
+  }
   for (let i = edition.debut; i <= fin; i++) {
     const boite = boiteMesure(i);
     if (boite) {
@@ -357,6 +374,7 @@ function dessinerSelection() {
 }
 
 function annulerChoixSection() {
+  masquerALaSuite();
   edition.debut = null;
   edition.fin = null;
   edition.choisie = null;
@@ -435,6 +453,48 @@ function texteMesures(debut, fin) {
     : nombre + ' mesures (n° ' + (debut + 1) + ' à ' + (fin + 1) + ')';
 }
 
+// Feuille de modification de la section qui commence à la mesure `debut` (en-tête touché sur les tuiles)
+function modifierSectionEdition(debut) {
+  if (!edition || edition.debut !== null) {
+    return;
+  }
+  const section = listeSections.find((s) => s.debut === debut);
+  if (section) {
+    ouvrirFeuilleModification(section);
+  }
+}
+
+// « À la suite » : après une création, propose de commencer la section suivante juste après
+function masquerALaSuite() {
+  suiteProposee = null;
+  const bouton = document.getElementById('boutonALaSuite');
+  if (bouton) {
+    bouton.hidden = true;
+  }
+}
+
+function proposerALaSuite(fin) {
+  const total = api && api.score ? api.score.masterBars.length : 0;
+  const suivante = fin + 1;
+  if (!edition || suivante >= total || sectionALaMesure(suivante)) {
+    return;
+  }
+  suiteProposee = suivante;
+  document.getElementById('boutonALaSuite').hidden = false;
+}
+
+function commencerALaSuite() {
+  if (!edition || suiteProposee === null) {
+    return;
+  }
+  const debut = suiteProposee;
+  masquerALaSuite();
+  edition.debut = debut;
+  edition.fin = null;
+  dessinerSelection();
+  consigne('Touche la dernière mesure');
+}
+
 function ouvrirFeuilleCreation() {
   const feuille = document.getElementById('feuilleSection');
   fermerFeuilleSection();
@@ -442,7 +502,9 @@ function ouvrirFeuilleCreation() {
   remplirTypes(feuille, '', null, (type, nom) => {
     listeSections.push({ debut: edition.debut, fin: edition.fin, type: type, nom: nom });
     listeSections.sort((a, b) => a.debut - b.debut);
+    const finCreee = edition.fin;
     enregistrerModification();
+    proposerALaSuite(finCreee);
   });
   creerBouton(feuille, 'Annuler', 'boutonSimple gris', annulerChoixSection);
   feuille.hidden = false;
@@ -493,4 +555,5 @@ function enregistrerModification() {
 function initialiserSections(rappels) {
   rappelsSections = rappels || {};
   document.getElementById('boutonTerminerSections').addEventListener('click', quitterEditionSections);
+  document.getElementById('boutonALaSuite').addEventListener('click', commencerALaSuite);
 }

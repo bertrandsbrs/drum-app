@@ -1,4 +1,4 @@
-// Version : Lot M – 09/12/2026
+// Version : Lot N – 09/12/2026
 
 let api = null;
 let nomFichierCourant = '';
@@ -274,6 +274,7 @@ function majBoutonsLecture() {
   if (!actif) {
     annulerCompteEnCours();
   }
+  majBoutonModifierStructure();
   document.getElementById('boutonMixage').disabled = !partitionAffichee;
   document.getElementById('boutonVueStructure').disabled = !partitionAffichee || editionSectionsActive() || titreSeulAffiche();
   // Ajouter à une playlist : il faut un morceau de la bibliothèque ouvert
@@ -1366,10 +1367,7 @@ function ouvrirEditionSections() {
   }
   annulerCompteEnCours();
   fermerPanneaux();
-  if (structureVisible()) {
-    afficherStructure(false); // l'édition se fait sur la partition
-    recalerSurCurseur(100);
-  }
+  // L'édition se fait dans la vue affichée (partition ou Structure)
   if (lectureEnCours) {
     api.pause();
   }
@@ -1379,6 +1377,7 @@ function ouvrirEditionSections() {
 
 function sauverSections(sections) {
   construireStructure();
+  afficherPositionMesure(dernierePosition.index + 1); // « Refrain 2 · 3/8 » dépend des sections
   if (!idMorceauCourant) {
     return;
   }
@@ -1437,7 +1436,11 @@ function basculerVueStructure() {
 }
 
 function initialiserLienStructure() {
-  initialiserStructure({ surChoixMesure: allerALaMesure });
+  initialiserStructure({
+    surChoixMesure: allerALaMesure,
+    surChoixSection: allerALaSection,
+    surModifierSections: ouvrirEditionSections
+  });
   document.getElementById('boutonVueStructure').addEventListener('click', basculerVueStructure);
 }
 
@@ -1445,6 +1448,7 @@ function initialiserLienSections() {
   initialiserSections({
     surChangement: sauverSections,
     surChoixSection: allerALaSection,
+    surSelection: marquerSelectionStructure,
     surFinEdition: majBoutonsLecture
   });
   document.getElementById('boutonSections').addEventListener('click', ouvrirEditionSections);
