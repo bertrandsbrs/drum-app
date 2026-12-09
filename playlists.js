@@ -1,8 +1,10 @@
-// Version : Lot K – 09/12/2026
+// Version : Lot L – 09/12/2026
 
 // Playlists : écran de la liste, écran d'une playlist (contenu, ordre en glissant), choix d'une playlist.
 // Utilise les fonctions de bibliotheque.js ; ne connaît pas alphaTab.
-// app.js donne les rappels : surOuverture(), partitionAffichee(), surRetourPartition(), afficherMessage(texte).
+// app.js donne les rappels : surOuverture(), partitionAffichee(), surRetourPartition(), afficherMessage(texte),
+// et pour le jeu (Lot L) : surChangementElement(), ouvrirMorceau(id, fichePrete), afficherBibliotheque(),
+// surChangementPlaylist(), memoriserPlaylistEnCours(valeur), lirePlaylistEnCours().
 
 let rappelsPlaylists = {};
 let playlistOuverte = null; // fiche de la playlist affichée
@@ -250,6 +252,9 @@ async function dupliquerListe(id) {
 
 async function supprimerListe(id) {
   idSuppressionListe = null;
+  if (lecturePlaylist && lecturePlaylist.id === id) {
+    quitterPlaylist(true);
+  }
   try {
     await supprimerPlaylist(id);
   } catch (erreur) {
@@ -304,7 +309,15 @@ async function ouvrirPlaylist(id) {
 }
 
 function sauverPlaylist() {
-  return enregistrerPlaylist(playlistOuverte).catch(() => messagePlaylist('Playlist non enregistrée'));
+  const fiche = playlistOuverte;
+  return enregistrerPlaylist(fiche)
+    .then(() => {
+      // La playlist en cours de jeu a changé (ordre, retrait…) : le bandeau suit
+      if (lecturePlaylist && lecturePlaylist.id === fiche.id) {
+        majBandeau(fiche, fiche.position);
+      }
+    })
+    .catch(() => messagePlaylist('Playlist non enregistrée'));
 }
 
 function dessinerEntete() {
@@ -319,6 +332,7 @@ async function dessinerPlaylist() {
   if (!playlistOuverte) {
     return;
   }
+  document.getElementById('boutonJouerPlaylist').disabled = !playlistOuverte.elements.some((e) => e.type !== 'separateur');
   try {
     const morceaux = await listerMorceaux();
     cataloguePlaylist = new Map(morceaux.map((m) => [m.id, m]));
@@ -340,7 +354,7 @@ async function dessinerPlaylist() {
 
 function creerLigneElement(element, index, numero) {
   const ligne = document.createElement('li');
-  ligne.className = 'elementPl ' + element.type;
+  ligne.className = 'elementPl ' + element.type + (element.joue ? ' joue' : '');
   ligne.dataset.index = String(index);
   if (index === indexRetrait) {
     const question = document.createElement('span');
@@ -360,6 +374,16 @@ function creerLigneElement(element, index, numero) {
     nom.textContent = element.nom;
     ligne.append(nom);
   } else {
+    // Coche « joué » (touchable)
+    const coche = document.createElement('button');
+    coche.type = 'button';
+    coche.className = 'cochePl' + (element.joue ? ' cochee' : '');
+    coche.textContent = element.joue ? '✓' : '';
+    coche.setAttribute('role', 'checkbox');
+    coche.setAttribute('aria-checked', element.joue ? 'true' : 'false');
+    coche.setAttribute('aria-label', 'Joué');
+    coche.addEventListener('click', () => basculerJoue(index));
+    ligne.append(coche);
     const num = document.createElement('span');
     num.className = 'numeroPl';
     num.textContent = String(numero);
@@ -377,6 +401,12 @@ function creerLigneElement(element, index, numero) {
       creerBoutonPlaylist(corps, 'Lier', 'gris petit', () => ouvrirLiaison(index));
     }
     ligne.append(num, corps);
+    // Toucher la ligne (hors boutons) = jouer la playlist à partir de cet élément
+    ligne.addEventListener('click', (evenement) => {
+      if (!evenement.target.closest('button')) {
+        demarrerPlaylist(playlistOuverte.id, index);
+      }
+    });
   }
   creerBoutonPlaylist(ligne, '✕', 'gris', () => {
     indexRetrait = index;
@@ -706,6 +736,292 @@ async function ouvrirChoixPlaylist(idMorceau) {
   });
 }
 
+
+// ---------- Jouer une playlist (Lot L) ----------
+
+let lecturePlaylist = null; // { id } de la playlist en cours de jeu, ou null
+let jetonJeu = 0; // change à chaque déplacement : une ouverture plus ancienne s'arrête
+let suiteBandeau = ''; // titre de l'élément suivant ('' = fin de la playlist)
+let suivantPrepare = null; // fiche du morceau suivant, lue à l'avance : { id, morceau }
+let cataloguePartage = new Map();
+
+// Index de l'élément jouable (morceau ou titre) le plus proche de `depart` dans le sens donné (+1 / -1), ou -1
+function indexVoisin(fiche, depart, sens) {
+  for (let i = depart + sens; i >= 0 && i < fiche.elements.length; i += sens) {
+    if (fiche.elements[i].type !== 'separateur') {
+      return i;
+    }
+  }
+  return -1;
+}
+
+async function chargerCataloguePartage() {
+  try {
+    const morceaux = await listerMorceaux();
+    cataloguePartage = new Map(morceaux.map((m) => [m.id, m]));
+  } catch (erreur) {
+    cataloguePartage = new Map();
+  }
+}
+
+function titreElement(element) {
+  if (element.type === 'morceau' && cataloguePartage.has(element.idMorceau)) {
+    return cataloguePartage.get(element.idMorceau).titre;
+  }
+  return element.titre;
+}
+
+function titreSeulAffiche() {
+  return !document.getElementById('ecranTitreSeul').hidden;
+}
+
+function afficherTitreSeul(texte) {
+  document.getElementById('titreSeul').textContent = texte;
+  document.getElementById('ecranTitreSeul').hidden = false;
+}
+
+function masquerTitreSeul() {
+  document.getElementById('ecranTitreSeul').hidden = true;
+}
+
+// « Suivant : Titre » pour la pastille de lecture ('' hors playlist ou en fin de playlist)
+function texteSuivantPlaylist() {
+  return lecturePlaylist && suiteBandeau ? 'Suivant : ' + suiteBandeau : '';
+}
+
+function playlistEnJeu() {
+  return lecturePlaylist !== null;
+}
+
+// Bandeau sous la barre : ◀ nom 3 / 12 ✕ ▶, et « Suivant : Titre »
+function majBandeau(fiche, index) {
+  const bandeau = document.getElementById('bandeauPlaylist');
+  const jouables = fiche.elements.filter((e) => e.type !== 'separateur');
+  const rang = fiche.elements.slice(0, index + 1).filter((e) => e.type !== 'separateur').length;
+  const suivant = indexVoisin(fiche, index, 1);
+  const precedent = indexVoisin(fiche, index, -1);
+  suiteBandeau = suivant >= 0 ? titreElement(fiche.elements[suivant]) : '';
+  document.getElementById('nomBandeauPlaylist').textContent = fiche.nom;
+  document.getElementById('positionBandeauPlaylist').textContent = rang + ' / ' + jouables.length;
+  document.getElementById('suivantBandeauPlaylist').textContent = suivant >= 0 ? 'Suivant : ' + suiteBandeau : 'Fin de la playlist';
+  document.getElementById('boutonPrecedentPlaylist').disabled = precedent < 0;
+  document.getElementById('boutonSuivantPlaylist').disabled = suivant < 0;
+  bandeau.hidden = false;
+  if (rappelsPlaylists.surChangementPlaylist) {
+    rappelsPlaylists.surChangementPlaylist();
+  }
+}
+
+// Lit à l'avance la fiche du morceau suivant (une seule à la fois) : ▶ n'attend pas la base
+function preparerSuivant(fiche, index) {
+  suivantPrepare = null;
+  const suivant = indexVoisin(fiche, index, 1);
+  const element = suivant >= 0 ? fiche.elements[suivant] : null;
+  if (!element || element.type !== 'morceau' || !cataloguePartage.has(element.idMorceau)) {
+    return;
+  }
+  const jeton = jetonJeu;
+  lireMorceau(element.idMorceau).then((morceau) => {
+    if (morceau && jeton === jetonJeu && lecturePlaylist) {
+      suivantPrepare = { id: element.idMorceau, morceau: morceau };
+    }
+  }).catch(() => {});
+}
+
+// Ouvre l'élément `index` de la playlist (jamais de lecture automatique)
+async function allerA(idPlaylist, index) {
+  const jeton = ++jetonJeu;
+  let fiche = null;
+  try {
+    fiche = await lirePlaylist(idPlaylist);
+  } catch (erreur) {
+    fiche = null;
+  }
+  if (jeton !== jetonJeu) {
+    return;
+  }
+  if (!fiche || !fiche.elements[index]) {
+    quitterPlaylist(true);
+    return;
+  }
+  fiche.position = index;
+  enregistrerPlaylist(fiche).catch(() => messagePlaylist('Position non enregistrée'));
+  lecturePlaylist = { id: fiche.id };
+  if (rappelsPlaylists.memoriserPlaylistEnCours) {
+    rappelsPlaylists.memoriserPlaylistEnCours({ id: fiche.id, position: index });
+  }
+  masquerPlaylists();
+  if (rappelsPlaylists.surRetourPartition) {
+    rappelsPlaylists.surRetourPartition();
+  }
+  if (rappelsPlaylists.surChangementElement) {
+    rappelsPlaylists.surChangementElement(); // arrête la lecture en cours
+  }
+  await chargerCataloguePartage();
+  if (jeton !== jetonJeu) {
+    return;
+  }
+  const element = fiche.elements[index];
+  let ouvert = false;
+  if (element.type === 'morceau' && cataloguePartage.has(element.idMorceau)) {
+    const pret = suivantPrepare && suivantPrepare.id === element.idMorceau ? suivantPrepare.morceau : null;
+    ouvert = await rappelsPlaylists.ouvrirMorceau(element.idMorceau, pret);
+    if (jeton !== jetonJeu) {
+      return;
+    }
+  }
+  suivantPrepare = null;
+  if (ouvert) {
+    masquerTitreSeul();
+  } else {
+    afficherTitreSeul(titreElement(element));
+  }
+  majBandeau(fiche, index);
+  preparerSuivant(fiche, index);
+}
+
+// Démarre à l'élément `index` (ou au plus proche élément jouable)
+async function demarrerPlaylist(id, index) {
+  let fiche = null;
+  try {
+    fiche = await lirePlaylist(id);
+  } catch (erreur) {
+    fiche = null;
+  }
+  if (!fiche) {
+    return;
+  }
+  let depart = Math.min(Math.max(0, index || 0), fiche.elements.length - 1);
+  if (!fiche.elements[depart] || fiche.elements[depart].type === 'separateur') {
+    depart = indexVoisin(fiche, depart, 1);
+    if (depart < 0) {
+      depart = indexVoisin(fiche, fiche.elements.length, -1);
+    }
+  }
+  if (depart < 0) {
+    return;
+  }
+  allerA(id, depart);
+}
+
+async function deplacerDansPlaylist(sens) {
+  if (!lecturePlaylist) {
+    return;
+  }
+  let fiche = null;
+  try {
+    fiche = await lirePlaylist(lecturePlaylist.id);
+  } catch (erreur) {
+    fiche = null;
+  }
+  if (!fiche) {
+    quitterPlaylist(true);
+    return;
+  }
+  const cible = indexVoisin(fiche, fiche.position, sens);
+  if (cible >= 0) {
+    allerA(fiche.id, cible);
+  }
+}
+
+// Quitte la playlist : le bandeau disparaît, le morceau ouvert reste ouvert
+function quitterPlaylist(silencieux) {
+  const surTitreSeul = titreSeulAffiche();
+  lecturePlaylist = null;
+  jetonJeu++;
+  suiteBandeau = '';
+  suivantPrepare = null;
+  document.getElementById('bandeauPlaylist').hidden = true;
+  masquerTitreSeul();
+  if (rappelsPlaylists.memoriserPlaylistEnCours) {
+    rappelsPlaylists.memoriserPlaylistEnCours(null);
+  }
+  if (rappelsPlaylists.surChangementPlaylist) {
+    rappelsPlaylists.surChangementPlaylist();
+  }
+  // Pas de morceau derrière l'écran « titre seul » : on propose la bibliothèque
+  if (surTitreSeul && !silencieux && rappelsPlaylists.afficherBibliotheque) {
+    rappelsPlaylists.afficherBibliotheque();
+  }
+}
+
+// Un élément passe à « joué » dès que sa lecture est lancée (Lecture ou compte des baguettes)
+async function marquerElementJoue() {
+  if (!lecturePlaylist) {
+    return;
+  }
+  try {
+    const fiche = await lirePlaylist(lecturePlaylist.id);
+    const element = fiche && fiche.elements[fiche.position];
+    if (element && element.type !== 'separateur' && !element.joue) {
+      element.joue = true;
+      await enregistrerPlaylist(fiche);
+    }
+  } catch (erreur) {
+    // pas grave : la coche se fait aussi à la main
+  }
+}
+
+async function basculerJoue(index) {
+  const element = playlistOuverte && playlistOuverte.elements[index];
+  if (!element || element.type === 'separateur') {
+    return;
+  }
+  element.joue = !element.joue;
+  await sauverPlaylist();
+  dessinerPlaylist();
+}
+
+async function toutDecocher() {
+  if (!playlistOuverte) {
+    return;
+  }
+  playlistOuverte.elements.forEach((e) => {
+    if (e.type !== 'separateur') {
+      e.joue = false;
+    }
+  });
+  await sauverPlaylist();
+  dessinerPlaylist();
+}
+
+// Au démarrage : si une playlist était en cours, encadré « Reprendre … ? » sur la bibliothèque
+async function proposerReprise() {
+  const memo = rappelsPlaylists.lirePlaylistEnCours ? rappelsPlaylists.lirePlaylistEnCours() : null;
+  if (!memo || !memo.id) {
+    return;
+  }
+  let fiche = null;
+  try {
+    fiche = await lirePlaylist(memo.id);
+  } catch (erreur) {
+    fiche = null;
+  }
+  const encadre = document.getElementById('encadreReprise');
+  const effacer = () => {
+    encadre.hidden = true;
+    if (rappelsPlaylists.memoriserPlaylistEnCours) {
+      rappelsPlaylists.memoriserPlaylistEnCours(null);
+    }
+  };
+  if (!fiche || !fiche.elements.some((e) => e.type !== 'separateur')) {
+    if (rappelsPlaylists.memoriserPlaylistEnCours) {
+      rappelsPlaylists.memoriserPlaylistEnCours(null);
+    }
+    return;
+  }
+  let position = Number.isInteger(memo.position) ? memo.position : 0;
+  position = Math.min(Math.max(0, position), fiche.elements.length - 1);
+  const rang = fiche.elements.slice(0, position + 1).filter((e) => e.type !== 'separateur').length;
+  document.getElementById('texteReprise').textContent = 'Reprendre « ' + fiche.nom + ' » au morceau ' + Math.max(1, rang) + ' ?';
+  encadre.hidden = false;
+  document.getElementById('boutonReprendre').onclick = () => {
+    encadre.hidden = true;
+    demarrerPlaylist(fiche.id, position);
+  };
+  document.getElementById('boutonNonReprise').onclick = effacer;
+}
+
 // ---------- Mise en route ----------
 
 function initialiserPlaylists(rappels) {
@@ -748,5 +1064,14 @@ function initialiserPlaylists(rappels) {
     });
   });
   document.getElementById('boutonAjouterElement').addEventListener('click', ouvrirFeuilleAjout);
+  document.getElementById('boutonJouerPlaylist').addEventListener('click', () => {
+    if (playlistOuverte) {
+      demarrerPlaylist(playlistOuverte.id, playlistOuverte.position);
+    }
+  });
+  document.getElementById('boutonToutDecocher').addEventListener('click', toutDecocher);
+  document.getElementById('boutonPrecedentPlaylist').addEventListener('click', () => deplacerDansPlaylist(-1));
+  document.getElementById('boutonSuivantPlaylist').addEventListener('click', () => deplacerDansPlaylist(1));
+  document.getElementById('boutonQuitterPlaylist').addEventListener('click', () => quitterPlaylist(false));
   document.getElementById('voileFeuillePlaylist').addEventListener('click', fermerFeuillePlaylist);
 }

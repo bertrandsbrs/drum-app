@@ -1,4 +1,4 @@
-// Version : Lot K – 09/12/2026
+// Version : Lot L – 09/12/2026
 
 let api = null;
 let nomFichierCourant = '';
@@ -43,7 +43,7 @@ function afficherTitre(texte) {
 // ---------- Réglages mémorisés (localStorage) ----------
 
 const CLE_REGLAGES = 'drumapp.reglages';
-const REGLAGES_PAR_DEFAUT = { zoom: 100, modeAffichage: 'page', volumeMetronome: 80, metronomeActif: false, decalageCompteMs: 0, sensibiliteCompte: 50, vibrationCompte: true };
+const REGLAGES_PAR_DEFAUT = { zoom: 100, modeAffichage: 'page', volumeMetronome: 80, metronomeActif: false, decalageCompteMs: 0, sensibiliteCompte: 50, vibrationCompte: true, playlistEnCours: null };
 
 // Renvoie l'objet des réglages (valeurs par défaut si rien n'est enregistré)
 function lireReglages() {
@@ -182,6 +182,7 @@ function surAffichageTermine() {
 function surPositionsMesuresPretes() {
   if (partitionAffichee) {
     dessinerSections();
+    majSuivantPlaylist(dernierePosition.index);
     construireStructure(); // fin de chargement, de changement de piste ou de zoom : grille à jour
   }
   if (recalageApresPiste) {
@@ -240,7 +241,7 @@ function chargerMorceau(arrayBuffer, nomFichier) {
 
 function majBoutonsLecture() {
   // Pendant l'édition des sections, la lecture et le compte sont indisponibles
-  const actif = lecteurPret && partitionAffichee && !editionSectionsActive();
+  const actif = lecteurPret && partitionAffichee && !editionSectionsActive() && !titreSeulAffiche();
   // Les sections sont rangées avec le morceau : il faut une fiche dans la bibliothèque
   document.getElementById('boutonSections').disabled = !(partitionAffichee && idMorceauCourant);
   document.getElementById('boutonLecture').disabled = !actif;
@@ -251,7 +252,7 @@ function majBoutonsLecture() {
     annulerCompteEnCours();
   }
   document.getElementById('boutonMixage').disabled = !partitionAffichee;
-  document.getElementById('boutonVueStructure').disabled = !partitionAffichee || editionSectionsActive();
+  document.getElementById('boutonVueStructure').disabled = !partitionAffichee || editionSectionsActive() || titreSeulAffiche();
   // Ajouter à une playlist : il faut un morceau de la bibliothèque ouvert
   document.getElementById('boutonAjouterPlaylist').disabled = !(partitionAffichee && idMorceauCourant);
   if (!partitionAffichee) {
@@ -291,6 +292,7 @@ function surEtatLecteur(evenement) {
     afficherPositionMesure(1);
     majPositionSections(0, 0);
     majPositionStructure(0);
+    majSuivantPlaylist(0);
     if (tempoCompteActif) {
       vitesseAReinitialiser = true; // tempo compté gardé jusqu'au prochain lancement normal
     }
@@ -301,6 +303,7 @@ function surEtatLecteur(evenement) {
   }
   document.getElementById('iconePastille').setAttribute('d', enLecture ? ICONE_PAUSE : ICONE_LECTURE);
   if (enLecture) {
+    marquerElementJoue(); // playlist : l'élément passe à « joué »
     entrerPleinEcran();
   } else {
     sortirPleinEcran();
@@ -316,6 +319,7 @@ function surPositionChangee(evenement) {
       afficherPositionMesure(i + 1);
       majPositionSections(i, (evenement.currentTick - debut) / mesures[i].calculateDuration());
       majPositionStructure(i);
+      majSuivantPlaylist(i);
       return;
     }
   }
@@ -1363,6 +1367,7 @@ function allerALaSection(section) {
   afficherPositionMesure(section.debut + 1);
   majPositionSections(section.debut, 0);
   majPositionStructure(section.debut);
+  majSuivantPlaylist(section.debut);
   recalerSurCurseur(120);
 }
 
@@ -1377,6 +1382,7 @@ function allerALaMesure(index) {
   afficherPositionMesure(index + 1);
   majPositionSections(index, 0);
   majPositionStructure(index);
+  majSuivantPlaylist(index);
 }
 
 // Bouton « Vue structure » de la barre : bascule entre la partition et la grille
@@ -1424,7 +1430,26 @@ function initialiserLienPlaylists() {
     },
     partitionAffichee: () => partitionAffichee,
     surRetourPartition: masquerBibliotheque,
-    afficherMessage: afficherMessageBibliotheque
+    afficherMessage: afficherMessageBibliotheque,
+    // Jeu d'une playlist (Lot L)
+    surChangementElement: () => {
+      fermerPanneaux();
+      quitterEditionSections();
+      afficherStructure(false);
+      try {
+        arreterLecture();
+      } catch (erreur) {
+        // rien à arrêter
+      }
+    },
+    ouvrirMorceau: (id, fichePrete) => ouvrirMorceauBibliotheque(id, true, fichePrete),
+    afficherBibliotheque: afficherBibliotheque,
+    surChangementPlaylist: () => {
+      majBoutonsLecture();
+      rafraichirPastilleSuivant();
+    },
+    memoriserPlaylistEnCours: (valeur) => enregistrerReglage('playlistEnCours', valeur),
+    lirePlaylistEnCours: () => lireReglages().playlistEnCours
   });
   document.getElementById('boutonPlaylists').addEventListener('click', afficherPlaylists);
   document.getElementById('boutonAjouterPlaylist').addEventListener('click', () => {
@@ -1432,6 +1457,24 @@ function initialiserLienPlaylists() {
       ouvrirChoixPlaylist(idMorceauCourant);
     }
   });
+}
+
+// Pastille de lecture : « Suivant : Titre » à la place de la prochaine section,
+// dans la dernière section du morceau (ou s'il n'y a pas de section) et seulement pendant une playlist
+function majSuivantPlaylist(index) {
+  const texte = texteSuivantPlaylist();
+  if (texte && !prochaineSection(index)) {
+    document.getElementById('infosSection').textContent = texte;
+  }
+}
+
+// Après un changement de playlist : la pastille reprend son texte (section ou « Suivant »)
+function rafraichirPastilleSuivant() {
+  if (!api || !api.score) {
+    return;
+  }
+  majPositionSections(dernierePosition.index, dernierePosition.fraction);
+  majSuivantPlaylist(dernierePosition.index);
 }
 
 // ---------- Lecture en plein écran ----------
@@ -1491,7 +1534,7 @@ function initialiserPleinEcran() {
   });
   // Chaque appui dans la barre ou dans un panneau relance les 3 s
   document.addEventListener('pointerdown', (evenement) => {
-    if (evenement.target.closest('#barreOutils, .panneau')) {
+    if (evenement.target.closest('#barreOutils, #bandeauPlaylist, .panneau')) {
       montrerBarre();
     }
   });
@@ -1770,6 +1813,7 @@ function initialiserCommandes() {
 // « Importer » : enregistre le fichier dans la bibliothèque, puis l'ouvre
 async function ouvrirFichierChoisi(fichier) {
   let contenu = null;
+  quitterPlaylist(true);
   idMorceauCourant = null;
   idImportEnCours = null;
   affichageMemorise = null;
@@ -1918,12 +1962,17 @@ async function rafraichirBibliotheque() {
   });
 }
 
-async function ouvrirMorceauBibliotheque(id) {
+// `depuisPlaylist` : ouverture par le bandeau de playlist (sinon on quitte la playlist) ;
+// `fichePrete` : fiche déjà lue à l'avance. Renvoie vrai si le morceau est ouvert.
+async function ouvrirMorceauBibliotheque(id, depuisPlaylist, fichePrete) {
   try {
-    const morceau = await lireMorceau(id);
+    const morceau = fichePrete || await lireMorceau(id);
     if (!morceau) {
       await rafraichirBibliotheque();
-      return;
+      return false;
+    }
+    if (!depuisPlaylist) {
+      quitterPlaylist(true);
     }
     idMorceauCourant = id;
     idImportEnCours = null;
@@ -1931,8 +1980,10 @@ async function ouvrirMorceauBibliotheque(id) {
     affichageMemorise = { piste: morceau.piste, notation: morceau.notation };
     chargerMorceau(morceau.fichier, morceau.nomFichier);
     definirSections(morceau.sections); // dessinées à la fin du rendu
+    return true;
   } catch (erreur) {
     afficherMessageBibliotheque('Impossible de lire ce morceau');
+    return false;
   }
 }
 
@@ -2104,5 +2155,6 @@ initialiserLecteur();
 initialiserOuverture();
 initialiserCommandes();
 initialiserBibliotheque();
+proposerReprise();
 initialiserEcranAllume();
 garderEcranAllume();

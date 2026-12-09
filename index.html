@@ -1,4 +1,4 @@
-<!-- Version : Lot K – 09/12/2026 -->
+<!-- Version : Lot L – 09/12/2026 -->
 <!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -29,6 +29,19 @@
       <button id="boutonMenu" type="button" aria-label="Menu">☰</button>
     </div>
   </header>
+
+  <div id="bandeauPlaylist" hidden>
+    <button id="boutonPrecedentPlaylist" type="button" aria-label="Morceau précédent">◀</button>
+    <div class="centrePlaylist" role="status">
+      <div class="lignePlaylist">
+        <span id="nomBandeauPlaylist"></span>
+        <span id="positionBandeauPlaylist"></span>
+        <button id="boutonQuitterPlaylist" type="button" aria-label="Quitter la playlist">✕</button>
+      </div>
+      <span id="suivantBandeauPlaylist"></span>
+    </div>
+    <button id="boutonSuivantPlaylist" type="button" aria-label="Morceau suivant">▶</button>
+  </div>
 
   <div id="bandeauSections" hidden>
     <span id="consigneSections" role="status"></span>
@@ -62,6 +75,13 @@
         <h1>Bibliothèque</h1>
         <button id="boutonFermerBibliotheque" type="button" hidden>Retour à la partition</button>
       </div>
+      <div id="encadreReprise" hidden>
+        <span id="texteReprise"></span>
+        <div class="boutonsPl">
+          <button id="boutonReprendre" type="button">Reprendre</button>
+          <button id="boutonNonReprise" type="button" class="gris">Non</button>
+        </div>
+      </div>
       <p id="bibliothequeVide" hidden>Aucun morceau pour l'instant. Touche ☰ puis « Importer » pour ajouter une partition.</p>
       <ul id="listeMorceaux"></ul>
     </section>
@@ -86,9 +106,18 @@
         </button>
       </div>
       <div id="formulaireEntete" hidden></div>
+      <div class="boutonsPl actionsEntete">
+        <button id="boutonJouerPlaylist" type="button">Jouer</button>
+        <button id="boutonToutDecocher" type="button" class="gris">Tout décocher</button>
+      </div>
       <p id="playlistVide" class="videPl" hidden>Playlist vide. Touche « Ajouter » pour commencer.</p>
       <ul id="elementsPlaylist" class="listePl"></ul>
       <div id="piedPlaylist"><button id="boutonAjouterElement" type="button" class="plein">Ajouter</button></div>
+    </section>
+
+    <section id="ecranTitreSeul" aria-label="Titre sans tablature" hidden>
+      <p id="titreSeul"></p>
+      <p class="pasTablature">Pas de tablature</p>
     </section>
 
     <div id="voileFeuillePlaylist" hidden></div>

@@ -1,4 +1,4 @@
-/* Version : Lot K – 09/12/2026 */
+/* Version : Lot L – 09/12/2026 */
 
 * {
   box-sizing: border-box;
@@ -1433,4 +1433,186 @@ body.vueStructure #planMorceau {
 
 #feuillePlaylists .plein {
   width: 100%;
+}
+
+/* ---------- Jouer une playlist (Lot L) ---------- */
+
+/* Bandeau sous la barre : gros boutons ◀ ▶ aux deux bords */
+#bandeauPlaylist {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  background: #e3ebfa;
+  border-bottom: 1px solid #b9c8e6;
+}
+
+#bandeauPlaylist[hidden] {
+  display: none;
+}
+
+body.pleinEcran:not(.barreVisible) #bandeauPlaylist {
+  display: none;
+}
+
+#bandeauPlaylist > button {
+  flex: 0 0 auto;
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  font: inherit;
+  font-size: 1.6rem;
+  color: #ffffff;
+  background: #0a63c9;
+  border: none;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+#bandeauPlaylist > button:active {
+  background: #084f9f;
+}
+
+#bandeauPlaylist > button:disabled {
+  background: #a9b4c2;
+  cursor: default;
+}
+
+.centrePlaylist {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.lignePlaylist {
+  max-width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+#nomBandeauPlaylist {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 700;
+}
+
+#positionBandeauPlaylist {
+  flex: 0 0 auto;
+  font-weight: 600;
+  color: #333333;
+}
+
+.lignePlaylist button {
+  flex: 0 0 auto;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  font: inherit;
+  font-weight: 700;
+  color: #ffffff;
+  background: #6b7280;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+#suivantBandeauPlaylist {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 0.85rem;
+  color: #444444;
+}
+
+/* Écran « titre sans tablature » : très gros titre au centre */
+#ecranTitreSeul {
+  position: absolute;
+  inset: 0;
+  z-index: 1450;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  text-align: center;
+  background: #ffffff;
+}
+
+#ecranTitreSeul[hidden] {
+  display: none;
+}
+
+#titreSeul {
+  margin: 0;
+  max-width: 100%;
+  font-size: clamp(2.25rem, min(9vw, 13vh), 4rem); /* au moins 36 px */
+  font-weight: 800;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+
+.pasTablature {
+  margin: 12px 0 0;
+  font-size: 1.1rem;
+  color: #666666;
+}
+
+/* Encadré « Reprendre » sur la bibliothèque */
+#encadreReprise {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 10px;
+  font-weight: 600;
+  background: #fff3d6;
+  border: 1px solid #e6c36a;
+  border-radius: 10px;
+}
+
+#encadreReprise[hidden] {
+  display: none;
+}
+
+#encadreReprise .boutonsPl button {
+  flex: 1 1 0;
+}
+
+#ecranBibliotheque #boutonNonReprise {
+  background: #6b7280;
+}
+
+/* Écran d'une playlist : Jouer / Tout décocher, coches, éléments joués */
+.actionsEntete {
+  margin-top: 8px;
+}
+
+.cochePl {
+  flex: 0 0 auto;
+  padding: 0 !important;
+  font-size: 1.4rem;
+  background: #ffffff !important;
+  color: #0a8a3c !important;
+  border: 2px solid #9ca3af !important;
+}
+
+.cochePl.cochee {
+  border-color: #0a8a3c !important;
+}
+
+.elementPl.joue {
+  opacity: 0.55;
+}
+
+.elementPl.morceau,
+.elementPl.titre {
+  cursor: pointer;
 }
