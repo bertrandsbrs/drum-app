@@ -1,9 +1,10 @@
-// Version : Lot K – 09/12/2026
+// Version : Lot M – 09/12/2026
 
 // Bibliothèque des morceaux importés : IndexedDB, base « drumapp », magasin « morceaux ».
 // Champs d'un morceau (dans l'ordre) : id, titre, artiste, nomFichier, dateImport (ISO), fichier (ArrayBuffer),
 // sections (tableau, absent = aucune section), piste (index dans le fichier, absent = batterie, sinon 1re piste),
-// notation ('fichier' | 'partition' | 'tablature' | 'lesdeux', absent = 'fichier').
+// notation ('fichier' | 'partition' | 'tablature' | 'lesdeux', absent = 'fichier'),
+// vue ('structure' | 'partition', Lot M ; absent = 'structure' si le morceau a des sections, sinon 'partition').
 // Depuis le Lot K (base version 2), un second magasin « playlists » garde les playlists (voir plus bas).
 
 const NOM_BASE = 'drumapp';
@@ -142,6 +143,20 @@ function enregistrerAffichage(id, piste, notation) {
       if (morceau) {
         morceau.piste = piste;
         morceau.notation = notation;
+        magasin.put(morceau);
+      }
+    };
+  });
+}
+
+// Remplace la vue d'ouverture (« structure » ou « partition »), sans toucher aux autres champs
+function enregistrerVue(id, vue) {
+  return dansMagasin('readwrite', (magasin) => {
+    const lecture = magasin.get(id);
+    lecture.onsuccess = () => {
+      const morceau = lecture.result;
+      if (morceau) {
+        morceau.vue = vue;
         magasin.put(morceau);
       }
     };

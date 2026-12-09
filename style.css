@@ -1,4 +1,4 @@
-/* Version : Lot L – 09/12/2026 */
+/* Version : Lot M – 09/12/2026 */
 
 * {
   box-sizing: border-box;
@@ -1007,11 +1007,23 @@ body.vueStructure #planMorceau {
   display: none;
 }
 
+/* Maquette A : en-tête (nom + total) au-dessus des cases, 8 cases par ligne en 2 groupes de 4 */
+#grilleStructure {
+  max-width: 900px;
+  margin: 0 auto;
+}
+
+.resumeStructure {
+  margin: 2px 4px 8px;
+  color: #4b5563;
+  font-size: 0.8rem;
+}
+
 .rangeeStructure {
   display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  margin-bottom: 4px;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 6px;
   padding: 4px 4px;
   border: 2px solid transparent;
   border-radius: 8px;
@@ -1022,42 +1034,65 @@ body.vueStructure #planMorceau {
   background: #f5f5f8;
 }
 
+.enteteStructure {
+  display: flex;
+  align-items: baseline;
+  gap: 2px;
+  min-width: 0;
+}
+
 .nomStructure {
-  flex: 0 0 76px;
-  padding-top: 6px;
-  font-size: 0.85rem;
-  line-height: 1.15;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.2;
   overflow-wrap: anywhere;
+}
+
+.totalStructure {
+  flex: 0 0 auto;
+  color: #4b5563;
+  font-size: 12px;
+  white-space: nowrap;
 }
 
 .rangeeStructure.enCours .nomStructure {
   font-weight: 800;
 }
 
+/* Deux groupes de 4 côte à côte : les groupes s'alignent en colonnes d'une section à l'autre */
 .casesStructure {
-  flex: 1 1 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 10px;
   min-width: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 8px; /* petit espace entre les groupes de 4 */
 }
 
 .groupeStructure {
-  display: flex;
-  gap: 2px;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 3px;
 }
 
 .caseStructure {
-  min-width: 26px;
-  height: 30px;
-  padding: 0 2px;
+  position: relative;
+  min-width: 0;
+  height: 44px;
+  padding: 0;
   font: inherit;
-  font-size: 0.7rem;
+  font-size: 15px;
+  font-weight: 600;
   color: var(--texte, #6b7280);
   background: var(--fond, #e5e7eb);
   border: 1px solid var(--bord, #9ca3af);
-  border-radius: 4px;
+  border-radius: 5px;
   cursor: pointer;
+}
+
+/* Mesures hors section : cases plus basses, grises */
+.rangeeStructure.horsSection .caseStructure {
+  height: 30px;
+  font-size: 12px;
+  font-weight: 400;
 }
 
 /* Mesure en cours : jaune par-dessus la couleur de la section, bord foncé */
@@ -1066,6 +1101,38 @@ body.vueStructure #planMorceau {
   font-weight: 800;
   background: #FFF3A0;
   border: 2px solid #1c1c1e;
+}
+
+/* Barre d'avancée dans la mesure en cours (--avancee : 0 à 1, posée par structure.js) */
+.caseStructure.enCours::after {
+  content: '';
+  position: absolute;
+  left: 4px;
+  bottom: 3px;
+  width: calc((100% - 8px) * var(--avancee, 0));
+  height: 4px;
+  background: #1c1c1e;
+  border-radius: 2px;
+  pointer-events: none;
+}
+
+/* Paysage : nom + total dans une colonne de 120 px à gauche, cases à droite */
+@media (orientation: landscape) {
+  .rangeeStructure {
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .enteteStructure {
+    flex: 0 0 120px;
+    flex-wrap: wrap;
+    padding-top: 12px;
+  }
+
+  .casesStructure {
+    flex: 1 1 0;
+  }
 }
 
 .aideStructure {

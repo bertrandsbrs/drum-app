@@ -1,11 +1,12 @@
-// Version : Lot L – 09/12/2026
+// Version : Lot M – 09/12/2026
 
 let api = null;
 let nomFichierCourant = '';
 let partitionAffichee = false; // vrai si une partition est affichée (quelle que soit la piste)
 let pisteAffichee = null; // piste alphaTab dessinée
 let notationChoisie = 'fichier'; // 'fichier' | 'partition' | 'tablature' | 'lesdeux'
-let affichageMemorise = null; // { piste, notation } lus dans la fiche du morceau à ouvrir
+let affichageMemorise = null; // { piste, notation, vue } lus dans la fiche du morceau à ouvrir
+let vueAOuvrir = false; // vrai tant que la vue d'ouverture du morceau (Structure ou partition) n'est pas appliquée
 let titreCourant = ''; // titre (et artiste) du morceau ouvert
 let recalageApresPiste = false; // vrai : après le rendu, on ramène l'écran sur le curseur
 let lecteurPret = false; // vrai quand le son et le morceau sont prêts à jouer
@@ -184,6 +185,14 @@ function surPositionsMesuresPretes() {
     dessinerSections();
     majSuivantPlaylist(dernierePosition.index);
     construireStructure(); // fin de chargement, de changement de piste ou de zoom : grille à jour
+    if (vueAOuvrir) {
+      // Première mise en page du morceau : on ouvre sur la vue mémorisée (une seule fois)
+      vueAOuvrir = false;
+      if (vueVoulueALOuverture()) {
+        afficherStructure(true);
+        afficherPositionMesure(dernierePosition.index + 1);
+      }
+    }
   }
   if (recalageApresPiste) {
     recalageApresPiste = false;
@@ -208,7 +217,21 @@ function surErreur() {
   afficherMessage('Impossible de lire ce fichier');
 }
 
+// Vue d'ouverture : celle mémorisée dans la fiche ; absente = Structure si le morceau a des sections, sinon partition.
+// Un fichier ouvert hors bibliothèque s'ouvre toujours sur la partition.
+function vueVoulueALOuverture() {
+  if (!idMorceauCourant || titreSeulAffiche()) {
+    return false;
+  }
+  const vue = (affichageMemorise || {}).vue;
+  if (vue === 'structure' || vue === 'partition') {
+    return vue === 'structure';
+  }
+  return lireSections().length > 0;
+}
+
 function chargerMorceau(arrayBuffer, nomFichier) {
+  vueAOuvrir = true;
   nomFichierCourant = nomFichier;
   partitionAffichee = false;
   pisteAffichee = null;
@@ -292,6 +315,7 @@ function surEtatLecteur(evenement) {
     afficherPositionMesure(1);
     majPositionSections(0, 0);
     majPositionStructure(0);
+    majAvanceeStructure(0);
     majSuivantPlaylist(0);
     if (tempoCompteActif) {
       vitesseAReinitialiser = true; // tempo compté gardé jusqu'au prochain lancement normal
@@ -316,18 +340,24 @@ function surPositionChangee(evenement) {
   for (let i = 0; i < mesures.length; i++) {
     const debut = mesures[i].start;
     if (evenement.currentTick >= debut && evenement.currentTick < debut + mesures[i].calculateDuration()) {
+      const fraction = (evenement.currentTick - debut) / mesures[i].calculateDuration();
       afficherPositionMesure(i + 1);
-      majPositionSections(i, (evenement.currentTick - debut) / mesures[i].calculateDuration());
+      majPositionSections(i, fraction);
       majPositionStructure(i);
+      majAvanceeStructure(fraction);
       majSuivantPlaylist(i);
       return;
     }
   }
 }
 
+// Vue Structure, mesure dans une section : « Refrain 2 · 3/8 » (position dans la section) ; sinon « M 27/80 »
 function afficherPositionMesure(numero) {
   const position = document.getElementById('positionMesure');
-  position.textContent = 'M ' + numero + '/' + nombreMesures;
+  const section = structureVisible() ? sectionALaMesure(numero - 1) : null;
+  position.textContent = section
+    ? nomAffiche(section) + ' · ' + (numero - section.debut) + '/' + (section.fin - section.debut + 1)
+    : 'M ' + numero + '/' + nombreMesures;
   position.hidden = false;
   document.getElementById('pastilleMesure').textContent = position.textContent;
 }
@@ -1391,12 +1421,18 @@ function basculerVueStructure() {
     return;
   }
   fermerPanneaux();
+  vueAOuvrir = false; // un choix fait à la main l'emporte sur la vue d'ouverture
   if (structureVisible()) {
     afficherStructure(false);
     recalerSurCurseur(100); // la partition revient sur la mesure en cours
   } else {
     construireStructure();
     afficherStructure(true);
+  }
+  afficherPositionMesure(dernierePosition.index + 1); // le texte de la barre et de la pastille change tout de suite
+  if (idMorceauCourant) {
+    enregistrerVue(idMorceauCourant, structureVisible() ? 'structure' : 'partition')
+      .catch(() => afficherMessageBibliotheque('Vue non enregistrée'));
   }
 }
 
@@ -1977,7 +2013,7 @@ async function ouvrirMorceauBibliotheque(id, depuisPlaylist, fichePrete) {
     idMorceauCourant = id;
     idImportEnCours = null;
     masquerBibliotheque();
-    affichageMemorise = { piste: morceau.piste, notation: morceau.notation };
+    affichageMemorise = { piste: morceau.piste, notation: morceau.notation, vue: morceau.vue };
     chargerMorceau(morceau.fichier, morceau.nomFichier);
     definirSections(morceau.sections); // dessinées à la fin du rendu
     return true;

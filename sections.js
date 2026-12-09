@@ -1,4 +1,4 @@
-// Version : Lot H – 08/12/2026
+// Version : Lot M – 09/12/2026
 
 // Sections colorées : modèle, dessin sur la partition, édition, plan du morceau.
 // Utilise l'objet `api` d'alphaTab ; ne connaît pas la bibliothèque (app.js fait le lien).
@@ -429,7 +429,10 @@ function titreFeuille(feuille, texte) {
 }
 
 function texteMesures(debut, fin) {
-  return debut === fin ? 'mesure ' + (debut + 1) : 'mesures ' + (debut + 1) + ' à ' + (fin + 1);
+  const nombre = fin - debut + 1;
+  return debut === fin
+    ? '1 mesure (n° ' + (debut + 1) + ')'
+    : nombre + ' mesures (n° ' + (debut + 1) + ' à ' + (fin + 1) + ')';
 }
 
 function ouvrirFeuilleCreation() {
