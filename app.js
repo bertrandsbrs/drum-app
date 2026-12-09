@@ -1,4 +1,4 @@
-// Version : Lot N – 09/12/2026
+// Version : Correctif 45 – 09/12/2026
 
 let api = null;
 let nomFichierCourant = '';
@@ -335,21 +335,80 @@ function surEtatLecteur(evenement) {
   }
 }
 
-// Met à jour « Mesure X / Y » à chaque déplacement (lecture ou toucher sur la partition)
-function surPositionChangee(evenement) {
-  const mesures = api.score ? api.score.masterBars : [];
+// ----- Ticks de lecture et mesures écrites (reprises) -----
+// alphaTab compte le temps JOUÉ : une mesure répétée (reprise, D.S.) occupe deux fois sa place dans la lecture.
+// `masterBar.start` est la position ÉCRITE, qui ne convient pas pour comparer ou donner un tick de lecture.
+// On passe par la table des temps d'alphaTab (api.tickCache), avec l'ancien calcul en secours.
+
+let pistesDuMorceauCache = { score: null, pistes: null };
+
+function pistesDuMorceau() {
+  if (pistesDuMorceauCache.score !== api.score) {
+    pistesDuMorceauCache = { score: api.score, pistes: new Set(api.score.tracks.map((piste) => piste.index)) };
+  }
+  return pistesDuMorceauCache.pistes;
+}
+
+// Mesure jouée au tick de lecture donné : { index, fraction } (index de la mesure écrite, fraction de 0 à 1), ou null
+function mesureAuTick(tick) {
+  if (!api || !api.score) {
+    return null;
+  }
+  try {
+    if (api.tickCache) {
+      const resultat = api.tickCache.findBeat(pistesDuMorceau(), tick);
+      const passage = resultat && resultat.masterBar;
+      if (passage && passage.masterBar && passage.end > passage.start) {
+        const fraction = (tick - passage.start) / (passage.end - passage.start);
+        return { index: passage.masterBar.index, fraction: Math.min(1, Math.max(0, fraction)) };
+      }
+    }
+  } catch (erreur) {
+    // table des temps indisponible : on retombe sur la position écrite
+  }
+  const mesures = api.score.masterBars;
   for (let i = 0; i < mesures.length; i++) {
-    const debut = mesures[i].start;
-    if (evenement.currentTick >= debut && evenement.currentTick < debut + mesures[i].calculateDuration()) {
-      const fraction = (evenement.currentTick - debut) / mesures[i].calculateDuration();
-      afficherPositionMesure(i + 1);
-      majPositionSections(i, fraction);
-      majPositionStructure(i);
-      majAvanceeStructure(fraction);
-      majSuivantPlaylist(i);
-      return;
+    const duree = mesures[i].calculateDuration();
+    if (tick >= mesures[i].start && tick < mesures[i].start + duree) {
+      return { index: i, fraction: (tick - mesures[i].start) / duree };
     }
   }
+  return null;
+}
+
+// Passage de lecture de la mesure `index` (le 1er si elle est répétée) : { debut, fin } en ticks de lecture
+function passageDeLaMesure(index) {
+  const mesure = api.score.masterBars[index];
+  try {
+    if (api.tickCache) {
+      const passage = api.tickCache.getMasterBar(mesure);
+      if (passage && passage.end > passage.start) {
+        return { debut: passage.start, fin: passage.end };
+      }
+    }
+  } catch (erreur) {
+    // secours ci-dessous
+  }
+  return { debut: mesure.start, fin: mesure.start + mesure.calculateDuration() };
+}
+
+// Tick de lecture du début de la mesure `index` (1er passage)
+function tickDeLaMesure(index) {
+  return passageDeLaMesure(index).debut;
+}
+
+// Met à jour « Mesure X / Y » à chaque déplacement (lecture ou toucher sur la partition)
+function surPositionChangee(evenement) {
+  const position = mesureAuTick(evenement.currentTick);
+  if (!position) {
+    return;
+  }
+  const i = position.index;
+  afficherPositionMesure(i + 1);
+  majPositionSections(i, position.fraction);
+  majPositionStructure(i);
+  majAvanceeStructure(position.fraction);
+  majSuivantPlaylist(i);
 }
 
 // Vue Structure, mesure dans une section : « Refrain 2 · 3/8 » (position dans la section) ; sinon « M 27/80 »
@@ -386,7 +445,7 @@ function arreterLecture() {
   // Après un départ au compte, Stop ramène à la mesure de départ
   if (tempoCompteActif && api.score && api.score.masterBars[mesureDepartCompte]) {
     vitesseAReinitialiser = true;
-    api.tickPosition = api.score.masterBars[mesureDepartCompte].start;
+    api.tickPosition = tickDeLaMesure(mesureDepartCompte);
   }
 }
 
@@ -447,13 +506,8 @@ function estimerLatenceEntreeMs() {
 }
 
 function indexMesureALaPosition(tick) {
-  const mesures = api.score ? api.score.masterBars : [];
-  for (let i = 0; i < mesures.length; i++) {
-    if (tick >= mesures[i].start && tick < mesures[i].start + mesures[i].calculateDuration()) {
-      return i;
-    }
-  }
-  return 0;
+  const position = mesureAuTick(tick);
+  return position ? position.index : 0;
 }
 
 // Tempo du fichier (noires par minute) au début de la mesure `index`, changements de tempo précédents compris
@@ -675,11 +729,11 @@ function lancerAuCompte(resultat) {
   }
   const mesures = api.score.masterBars;
   const index = Math.min(mesureDepartCompte, mesures.length - 1);
-  const mesure = mesures[index];
   const tempoFichier = tempoALaMesure(api.score, index);
   const vitesse = Math.min(8, Math.max(0.125, resultat.tempoBpm / tempoFichier)); // limites d'alphaTab
   api.playbackSpeed = vitesse;
-  api.tickPosition = mesure.start;
+  const passageDepart = passageDeLaMesure(index);
+  api.tickPosition = passageDepart.debut;
   tempoCompteActif = true;
   vitesseAReinitialiser = false;
   afficherTempoCompte(Math.round(tempoFichier * vitesse));
@@ -700,8 +754,8 @@ function lancerAuCompte(resultat) {
       appel: appel,
       cible: prevu.cible - prevu.decalageReglage,
       sortie: prevu.sortie,
-      tickDepart: mesure.start,
-      tickFin: mesure.start + mesure.calculateDuration(),
+      tickDepart: passageDepart.debut,
+      tickFin: passageDepart.fin,
       msParNoire: 60000 / (tempoFichier * vitesse),
       debut: null,
       nombre: 0
@@ -1392,7 +1446,7 @@ function allerALaSection(section) {
     return;
   }
   annulerCompteEnCours();
-  api.tickPosition = mesure.start;
+  api.tickPosition = tickDeLaMesure(section.debut);
   afficherPositionMesure(section.debut + 1);
   majPositionSections(section.debut, 0);
   majPositionStructure(section.debut);
@@ -1407,7 +1461,7 @@ function allerALaMesure(index) {
     return;
   }
   annulerCompteEnCours();
-  api.tickPosition = mesure.start;
+  api.tickPosition = tickDeLaMesure(index);
   afficherPositionMesure(index + 1);
   majPositionSections(index, 0);
   majPositionStructure(index);
