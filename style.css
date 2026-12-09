@@ -1,4 +1,4 @@
-/* Version : Lot I – 08/12/2026 */
+/* Version : Lot J – 09/12/2026 */
 
 * {
   box-sizing: border-box;
@@ -972,4 +972,104 @@ button.blocPlan {
 
 .panneau #choixNotation button:disabled {
   color: #a0a0a8;
+}
+
+/* ---------- Vue Structure (Lot J) ---------- */
+
+/* Bouton de la barre : foncé avec un anneau quand la grille est affichée */
+#boutonVueStructure[aria-pressed="true"] {
+  background: #08458a;
+  box-shadow: 0 0 0 3px #b9d6f5;
+}
+
+/* La partition reste rendue derrière la grille (jamais display: none : alphaTab doit continuer) */
+#zonePartition.sousStructure {
+  visibility: hidden;
+}
+
+body.vueStructure #planMorceau {
+  display: none;
+}
+
+/* Sous le voile de lecture (1200) et la pastille (1300), au-dessus de la partition */
+#vueStructure {
+  position: absolute;
+  inset: 0;
+  z-index: 1100;
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 8px 6px 90px; /* place libre pour la pastille de lecture */
+  background: #ffffff;
+}
+
+#vueStructure[hidden] {
+  display: none;
+}
+
+.rangeeStructure {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 4px;
+  padding: 4px 4px;
+  border: 2px solid transparent;
+  border-radius: 8px;
+}
+
+.rangeeStructure.enCours {
+  border-color: #6b7280;
+  background: #f5f5f8;
+}
+
+.nomStructure {
+  flex: 0 0 76px;
+  padding-top: 6px;
+  font-size: 0.85rem;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.rangeeStructure.enCours .nomStructure {
+  font-weight: 800;
+}
+
+.casesStructure {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px; /* petit espace entre les groupes de 4 */
+}
+
+.groupeStructure {
+  display: flex;
+  gap: 2px;
+}
+
+.caseStructure {
+  min-width: 26px;
+  height: 30px;
+  padding: 0 2px;
+  font: inherit;
+  font-size: 0.7rem;
+  color: var(--texte, #6b7280);
+  background: var(--fond, #e5e7eb);
+  border: 1px solid var(--bord, #9ca3af);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+/* Mesure en cours : jaune par-dessus la couleur de la section, bord foncé */
+.caseStructure.enCours {
+  color: #1c1c1e;
+  font-weight: 800;
+  background: #FFF3A0;
+  border: 2px solid #1c1c1e;
+}
+
+.aideStructure {
+  margin: 12px 4px;
+  color: #555555;
+  font-size: 0.95rem;
 }

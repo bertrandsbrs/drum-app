@@ -1,4 +1,4 @@
-<!-- Version : Lot I – 08/12/2026 -->
+<!-- Version : Lot J – 09/12/2026 -->
 <!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -25,6 +25,7 @@
         <span id="messageBibliotheque" class="messageBarre" hidden></span>
         <span id="messageCompteBarre" class="messageBarre" hidden></span>
       </div>
+      <button id="boutonVueStructure" type="button" aria-label="Vue structure" aria-pressed="false" disabled><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M3 4h4v4H3zM9 4h4v4H9zM15 4h6v4h-6zM3 10h6v4H3zM11 10h5v4h-5zM18 10h3v4h-3zM3 16h4v4H3zM9 16h4v4H9z"/></svg></button>
       <button id="boutonMenu" type="button" aria-label="Menu">☰</button>
     </div>
   </header>
@@ -36,6 +37,7 @@
 
   <main id="conteneur">
     <div id="zonePartition"><div id="partition"></div></div>
+    <div id="vueStructure" aria-label="Structure du morceau" hidden><div id="grilleStructure"></div></div>
     <p id="messageAccueil">Ouvre une partition pour commencer</p>
 
     <div id="bandeauCompte" role="status" hidden>
@@ -150,6 +152,7 @@
   <script src="bibliotheque.js"></script>
   <script src="compte.js"></script>
   <script src="sections.js"></script>
+  <script src="structure.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

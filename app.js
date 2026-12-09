@@ -1,4 +1,4 @@
-// Version : Lot I – 08/12/2026
+// Version : Lot J – 09/12/2026
 
 let api = null;
 let nomFichierCourant = '';
@@ -182,6 +182,7 @@ function surAffichageTermine() {
 function surPositionsMesuresPretes() {
   if (partitionAffichee) {
     dessinerSections();
+    construireStructure(); // fin de chargement, de changement de piste ou de zoom : grille à jour
   }
   if (recalageApresPiste) {
     recalageApresPiste = false;
@@ -215,6 +216,8 @@ function chargerMorceau(arrayBuffer, nomFichier) {
   annulerCompteEnCours();
   retablirTempoOrigine();
   quitterEditionSections();
+  afficherStructure(false); // un nouveau morceau s'ouvre toujours sur la partition
+  majPositionStructure(0);
   definirSections([]);
   effacerDessinSections();
   try {
@@ -248,6 +251,10 @@ function majBoutonsLecture() {
     annulerCompteEnCours();
   }
   document.getElementById('boutonMixage').disabled = !partitionAffichee;
+  document.getElementById('boutonVueStructure').disabled = !partitionAffichee || editionSectionsActive();
+  if (!partitionAffichee) {
+    afficherStructure(false);
+  }
   document.getElementById('boutonPistes').disabled = !(partitionAffichee && choixAffichagePossible());
   if (!partitionAffichee) {
     fermerPanneaux();
@@ -281,6 +288,7 @@ function surEtatLecteur(evenement) {
   if (evenement.stopped) {
     afficherPositionMesure(1);
     majPositionSections(0, 0);
+    majPositionStructure(0);
     if (tempoCompteActif) {
       vitesseAReinitialiser = true; // tempo compté gardé jusqu'au prochain lancement normal
     }
@@ -305,6 +313,7 @@ function surPositionChangee(evenement) {
     if (evenement.currentTick >= debut && evenement.currentTick < debut + mesures[i].calculateDuration()) {
       afficherPositionMesure(i + 1);
       majPositionSections(i, (evenement.currentTick - debut) / mesures[i].calculateDuration());
+      majPositionStructure(i);
       return;
     }
   }
@@ -1321,6 +1330,10 @@ function ouvrirEditionSections() {
   }
   annulerCompteEnCours();
   fermerPanneaux();
+  if (structureVisible()) {
+    afficherStructure(false); // l'édition se fait sur la partition
+    recalerSurCurseur(100);
+  }
   if (lectureEnCours) {
     api.pause();
   }
@@ -1329,6 +1342,7 @@ function ouvrirEditionSections() {
 }
 
 function sauverSections(sections) {
+  construireStructure();
   if (!idMorceauCourant) {
     return;
   }
@@ -1346,7 +1360,41 @@ function allerALaSection(section) {
   api.tickPosition = mesure.start;
   afficherPositionMesure(section.debut + 1);
   majPositionSections(section.debut, 0);
+  majPositionStructure(section.debut);
   recalerSurCurseur(120);
+}
+
+// Vue Structure : toucher une case place seulement le curseur (la lecture n'est pas lancée)
+function allerALaMesure(index) {
+  const mesure = api && api.score && api.score.masterBars[index];
+  if (!mesure) {
+    return;
+  }
+  annulerCompteEnCours();
+  api.tickPosition = mesure.start;
+  afficherPositionMesure(index + 1);
+  majPositionSections(index, 0);
+  majPositionStructure(index);
+}
+
+// Bouton « Vue structure » de la barre : bascule entre la partition et la grille
+function basculerVueStructure() {
+  if (!partitionAffichee || editionSectionsActive()) {
+    return;
+  }
+  fermerPanneaux();
+  if (structureVisible()) {
+    afficherStructure(false);
+    recalerSurCurseur(100); // la partition revient sur la mesure en cours
+  } else {
+    construireStructure();
+    afficherStructure(true);
+  }
+}
+
+function initialiserLienStructure() {
+  initialiserStructure({ surChoixMesure: allerALaMesure });
+  document.getElementById('boutonVueStructure').addEventListener('click', basculerVueStructure);
 }
 
 function initialiserLienSections() {
@@ -1685,6 +1733,7 @@ function initialiserCommandes() {
   initialiserPleinEcran();
   initialiserDefilement();
   initialiserLienSections();
+  initialiserLienStructure();
 }
 
 // ---------- Ouverture d'un fichier ----------
@@ -1970,6 +2019,46 @@ function enregistrerServiceWorker() {
   });
 }
 
+// ---------- Écran toujours allumé ----------
+
+let verrouEcran = null; // verrou « Screen Wake Lock » en cours, ou null
+let demandeVerrouEnCours = false;
+
+// Demande à Android de ne pas éteindre l'écran (essai silencieux : si l'API manque ou refuse, rien ne change)
+async function garderEcranAllume() {
+  if (!('wakeLock' in navigator) || document.visibilityState !== 'visible') {
+    return;
+  }
+  if (verrouEcran || demandeVerrouEnCours) {
+    return;
+  }
+  demandeVerrouEnCours = true;
+  try {
+    const verrou = await navigator.wakeLock.request('screen');
+    verrouEcran = verrou;
+    // Android relâche le verrou en arrière-plan : on le redemande dès que l'app est visible
+    verrou.addEventListener('release', () => {
+      if (verrouEcran === verrou) {
+        verrouEcran = null;
+      }
+      garderEcranAllume();
+    });
+  } catch (erreur) {
+    // refusé (certaines versions demandent un geste) : on réessaie au premier toucher
+  } finally {
+    demandeVerrouEnCours = false;
+  }
+}
+
+function initialiserEcranAllume() {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      garderEcranAllume();
+    }
+  });
+  document.addEventListener('pointerdown', garderEcranAllume, { once: true });
+}
+
 // ---------- Démarrage ----------
 
 enregistrerServiceWorker();
@@ -1977,3 +2066,5 @@ initialiserLecteur();
 initialiserOuverture();
 initialiserCommandes();
 initialiserBibliotheque();
+initialiserEcranAllume();
+garderEcranAllume();
