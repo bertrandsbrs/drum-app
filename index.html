@@ -1,4 +1,4 @@
-<!-- Version : Lot S – 10/12/2026 -->
+<!-- Version : Lot T – 10/12/2026 -->
 <!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -13,21 +13,21 @@
 <body>
   <header id="barreOutils">
     <div class="ligneOutils">
-      <button id="boutonLecture" type="button" aria-label="Lecture / pause" disabled><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path id="iconeLecture" d="M8 5v14l11-7z"/></svg></button>
-      <button id="boutonStop" type="button" aria-label="Retour au début" disabled><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M6 6h12v12H6z"/></svg></button>
-      <button id="boutonCompte" type="button" aria-label="Attendre le compte des baguettes" aria-pressed="false" disabled><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 3l13 15M19 3L6 18"/><circle cx="18.6" cy="19.4" r="1.6" fill="currentColor" stroke="none"/><circle cx="5.4" cy="19.4" r="1.6" fill="currentColor" stroke="none"/></svg></button>
-      <button id="boutonMetronome" type="button" aria-label="Métronome" aria-pressed="false">🔔</button>
+      <button id="boutonMenu" type="button" aria-label="Menu">☰</button>
       <div id="zoneInfos" role="status">
+        <span id="titreBarre" class="infoBase"></span>
         <span id="positionMesure" class="infoBase" hidden></span>
-        <span id="tempoCompte" class="infoBase" hidden></span>
-        <button id="tempoRepetition" class="infoBase" type="button" aria-label="Tempo ralenti, toucher pour le régler" hidden></button>
         <span id="indicateurChargement" class="messageBarre" hidden>Chargement…</span>
         <span id="etatSon" class="messageBarre" hidden></span>
         <span id="messageBibliotheque" class="messageBarre" hidden></span>
         <span id="messageCompteBarre" class="messageBarre" hidden></span>
       </div>
+      <span class="groupeZoomBarre">
+        <button id="boutonZoomMoins" type="button" aria-label="Réduire le zoom">−</button>
+        <button id="boutonAjusterEcran" type="button" aria-label="Ajuster à l'écran" disabled><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+        <button id="boutonZoomPlus" type="button" aria-label="Agrandir le zoom">+</button>
+      </span>
       <button id="boutonVueStructure" type="button" aria-label="Voir la structure" disabled><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M3 4h4v4H3zM9 4h4v4H9zM15 4h6v4h-6zM3 10h6v4H3zM11 10h5v4h-5zM18 10h3v4h-3zM3 16h4v4H3zM9 16h4v4H9z"/></svg></button>
-      <button id="boutonMenu" type="button" aria-label="Menu">☰</button>
     </div>
   </header>
 
@@ -160,14 +160,13 @@
         <button id="boutonModeAffichage" type="button">Page</button>
         <button id="boutonPistes" type="button" disabled>Piste affichée</button>
         <span class="groupeZoom">
-          <button id="boutonZoomMoins" type="button" aria-label="Réduire le zoom">−</button>
           <button id="boutonZoomValeur" type="button" aria-label="Zoom actuel, toucher pour revenir à 100 %">100 %</button>
-          <button id="boutonZoomPlus" type="button" aria-label="Agrandir le zoom">+</button>
           <button id="boutonZoomAjuster" type="button" aria-label="Ajuster le zoom : 4 mesures dans la largeur" disabled>↔</button>
         </span>
         <button id="boutonSections" type="button" disabled>Sections</button>
         <button id="boutonNote" type="button" disabled>Note du morceau</button>
         <button id="boutonReglagesCompte" type="button" disabled>Réglages du compte</button>
+        <button id="boutonMetronome" type="button" aria-pressed="false">Métronome</button>
         <button id="boutonVolumeClic" type="button">Volume du clic</button>
         <button id="boutonRepetition" type="button">Répétition</button>
         <button id="boutonTempoOrigine" type="button" hidden>Tempo d'origine</button>
@@ -235,6 +234,17 @@
       </div>
     </section>
   </main>
+
+  <footer id="barreBas">
+    <button id="boutonStop" type="button" aria-label="Retour au début" disabled><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M6 6h12v12H6z"/></svg></button>
+    <button id="boutonLecture" type="button" aria-label="Lecture / pause" disabled><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path id="iconeLecture" d="M8 5v14l11-7z"/></svg></button>
+    <button id="boutonCompte" type="button" aria-label="Attendre le compte des baguettes" aria-pressed="false" disabled><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 3l13 15M19 3L6 18"/><circle cx="18.6" cy="19.4" r="1.6" fill="currentColor" stroke="none"/><circle cx="5.4" cy="19.4" r="1.6" fill="currentColor" stroke="none"/></svg></button>
+    <div class="suiteBarre">
+      <span id="suivantBarre"></span>
+      <span id="tempoCompte" class="infoBase" hidden></span>
+      <button id="tempoRepetition" class="infoBase" type="button" aria-label="Tempo ralenti, toucher pour le régler" hidden></button>
+    </div>
+  </footer>
 
   <script src="lib/alphatab/alphaTab.min.js"></script>
   <script src="bibliotheque.js"></script>

@@ -1,4 +1,4 @@
-/* Version : Lot S – 10/12/2026 */
+/* Version : Lot T – 10/12/2026 */
 
 /* Thème Ardoise (Lot S) : les couleurs de l'interface passent toutes par ces variables */
 :root {
@@ -25,6 +25,13 @@
   /* Ombres et voiles */
   --ombre: rgba(0, 0, 0, 0.5);
   --voile: rgba(0, 0, 0, 0.6);
+  --hauteurBarreBas: 68px;
+}
+
+@media (max-height: 500px) {
+  :root {
+    --hauteurBarreBas: 64px;
+  }
 }
 
 * {
@@ -48,10 +55,10 @@ body {
   accent-color: var(--accent);
 }
 
-/* Barre d'outils fixe en haut */
+/* Barre du haut : ☰, titre + position, − / Ajuster / +, vue (Lot T) */
 #barreOutils {
   flex: 0 0 auto;
-  padding: 5px 6px;
+  padding: 4px 4px;
   background: var(--fondBarre);
   border-bottom: 1px solid var(--bord);
 }
@@ -59,26 +66,63 @@ body {
 .ligneOutils {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
 }
 
-#barreOutils button {
+#barreOutils button,
+#barreBas button {
   flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  color: var(--texteDoux);
+  background: none;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
 }
 
-/* Zone d'infos au centre : « M 3/64 · ♩ = 120 », ou un message temporaire à sa place */
+#barreOutils button:disabled,
+#barreBas button:disabled {
+  color: var(--textePasse);
+  opacity: 0.5;
+  cursor: default;
+}
+
+#boutonMenu {
+  font-size: 1.3rem !important;
+}
+
+.groupeZoomBarre {
+  flex: 0 0 auto;
+  display: inline-flex;
+  padding: 0 2px;
+  background: var(--fondRelief);
+  border-radius: 10px;
+}
+
+#barreOutils .groupeZoomBarre button {
+  min-width: 40px;
+}
+
+/* Titre au-dessus de la position, ou un message temporaire à leur place */
 #zoneInfos {
   flex: 1 1 0;
   min-width: 0;
   height: 44px;
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
+  padding: 0 4px;
   overflow: hidden;
-  font-size: 0.85rem;
-  line-height: 1.15;
-  text-align: center;
+  font-size: 0.8rem;
+  line-height: 1.2;
 }
 
 #zoneInfos .infoBase {
@@ -88,11 +132,35 @@ body {
   text-overflow: ellipsis;
 }
 
+#titreBarre {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+#titreBarre:empty {
+  display: none;
+}
+
+#positionMesure {
+  color: var(--texteDoux);
+}
+
 @media (min-width: 600px) {
   #zoneInfos {
     flex-direction: row;
-    gap: 8px;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 12px;
     font-size: 1rem;
+  }
+
+  #titreBarre {
+    min-width: 0;
+    font-size: 1rem;
+  }
+
+  #zoneInfos #positionMesure {
+    flex: 0 0 auto;
   }
 }
 
@@ -107,7 +175,61 @@ body {
   font-style: italic;
 }
 
-#barreOutils button,
+/* Barre du bas : Stop, Lecture, compte, puis la suite (prochaine section, tempo) */
+#barreBas {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--hauteurBarreBas);
+  padding: 0 10px;
+  background: var(--fondBarre);
+  border-top: 1px solid var(--bord);
+}
+
+#barreBas #boutonLecture {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  color: var(--fond);
+  background: var(--accent);
+}
+
+#barreBas #boutonLecture:disabled {
+  color: var(--textePasse);
+  background: var(--fondRelief);
+  opacity: 1;
+}
+
+.suiteBarre {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 52px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  overflow: hidden;
+  text-align: right;
+  line-height: 1.2;
+}
+
+#suivantBarre {
+  display: -webkit-box;
+  max-width: 100%;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: 0.85rem;
+  font-weight: 600;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+#suivantBarre:empty {
+  display: none;
+}
+
 .panneau button {
   min-width: 44px;
   min-height: 44px;
@@ -121,21 +243,20 @@ body {
   cursor: pointer;
 }
 
-#barreOutils button:disabled,
 .panneau button:disabled {
   background: var(--fondRelief);
   cursor: default;
   color: var(--textePasse);
 }
 
-/* Éteint : neutre (il faut le sélecteur de la barre pour passer devant le fond ambre des boutons) */
-#barreOutils #boutonMetronome,
-#boutonMetronome {
+/* Métronome (dans ☰) : neutre éteint, ambre allumé */
+.panneau #boutonMetronome {
   background: var(--fondRelief);
   color: var(--texte);
 }
 
-#barreOutils #boutonMetronome[aria-pressed="true"] {
+.panneau #boutonMetronome[aria-pressed="true"] {
+  color: var(--accent);
   background: var(--fondAccent);
   box-shadow: inset 0 0 0 2px var(--accent);
 }
@@ -167,8 +288,10 @@ body {
 }
 
 #tempoCompte {
-  color: var(--accent);
+  color: var(--texteDoux);
+  font-size: 0.8rem;
   font-weight: 700;
+  white-space: nowrap;
 }
 
 /* Zone de partition : occupe le reste de l'écran et défile */
@@ -297,7 +420,7 @@ body {
 .panneau {
   position: absolute;
   top: 8px;
-  right: 8px;
+  left: 8px;
   z-index: 2000;
   width: min(320px, calc(100% - 16px));
   max-height: calc(100% - 16px);
@@ -655,11 +778,12 @@ body {
 
 /* ---------- Lecture en plein écran (Lot G) ---------- */
 
-body.pleinEcran:not(.barreVisible) #barreOutils {
+body.pleinEcran:not(.barreVisible) #barreOutils,
+body.pleinEcran:not(.barreVisible) #barreBas {
   display: none;
 }
 
-/* Un toucher sur la partition ne déplace pas la lecture : il fait revenir la barre */
+/* Un toucher sur la partition ne déplace pas la lecture : il fait revenir les barres */
 #voileLecture {
   position: absolute;
   inset: 0;
@@ -704,6 +828,12 @@ body.pleinEcran:not(.barreVisible) #barreOutils {
   border: none;
   border-radius: 50%;
   cursor: pointer;
+}
+
+/* Pause en ambre, Stop en neutre */
+#pastilleLecture #boutonPastilleStop {
+  color: var(--texte);
+  background: var(--fondRelief);
 }
 
 #pastilleMesure {
@@ -1826,21 +1956,17 @@ body.pleinEcran:not(.barreVisible) #bandeauPlaylist {
   background: var(--accent);
 }
 
-/* « 75 % » dans la barre : toute la zone d'infos (44 px de haut) sert de bouton */
-#zoneInfos {
-  position: relative;
-}
-
-#barreOutils #tempoRepetition {
+/* « 75 % » dans la barre du bas : toute la zone de la suite (52 px de haut) sert de bouton */
+#barreBas #tempoRepetition {
   min-width: 0;
   min-height: 0;
-  padding: 0 4px;
+  padding: 0;
+  font-size: 0.8rem;
   font-weight: 700;
-  color: var(--accent);
-  background: none;
+  color: var(--texteDoux);
 }
 
-#barreOutils #tempoRepetition[hidden] {
+#barreBas #tempoRepetition[hidden] {
   display: none;
 }
 
@@ -1952,27 +2078,12 @@ body.pleinEcran:not(.barreVisible) #bandeauPlaylist {
   background: var(--fond);
 }
 
-/* Lot R : barre resserrée sur écran étroit, pour que « Cplt 2 · 3/8 » tienne en entier (boutons toujours à 44 px) */
-@media (max-width: 599px) {
-  #barreOutils {
-    padding-left: 3px;
-    padding-right: 3px;
-  }
-
-  .ligneOutils {
-    gap: 2px;
-  }
-
-  #zoneInfos {
-    font-size: 0.8rem;
-  }
-}
-
 /* Lot S : « Nouvelle version disponible » (styles écrits par app.js, remplacés ici) */
 #bandeauMiseAJour {
   color: var(--texte) !important;
   background: var(--fondRelief) !important;
   border-top: 1px solid var(--bordDoux);
+  bottom: var(--hauteurBarreBas) !important; /* au-dessus de la barre du bas */
 }
 
 #bandeauMiseAJour button {
@@ -2002,4 +2113,9 @@ button:not(:disabled):active {
   button:not(:disabled):hover {
     filter: brightness(1.1);
   }
+}
+
+/* Titre sans tablature (playlist) : les barres ne montrent rien du morceau précédent */
+body:has(#ecranTitreSeul:not([hidden])) :is(#titreBarre, #positionMesure, .suiteBarre) {
+  visibility: hidden;
 }

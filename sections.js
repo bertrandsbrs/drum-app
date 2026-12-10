@@ -1,4 +1,4 @@
-// Version : Lot S – 10/12/2026
+// Version : Lot T – 10/12/2026
 
 // Sections colorées : modèle, dessin sur la partition, édition, plan du morceau.
 // Utilise l'objet `api` d'alphaTab ; ne connaît pas la bibliothèque (app.js fait le lien).
@@ -196,6 +196,7 @@ function effacerDessinSections() {
   });
   dernierePosition = { index: 0, fraction: 0 };
   document.getElementById('infosSection').textContent = '';
+  majSuiteBarre('', null);
   dessinerPlan();
 }
 
@@ -266,6 +267,20 @@ function majPositionSections(index, fraction, suite) {
   if (infos.textContent !== texte) {
     infos.textContent = texte;
   }
+  majSuiteBarre(texte, prochaine);
+}
+
+// Barre du bas : même texte que la pastille, dans la couleur de la section annoncée (ambre pour la boucle)
+function majSuiteBarre(texte, prochaine) {
+  const suivant = document.getElementById('suivantBarre');
+  if (!suivant) {
+    return;
+  }
+  if (suivant.textContent !== texte) {
+    suivant.textContent = texte;
+  }
+  suivant.style.color = prochaine && prochaine.section ? couleursTuile(prochaine.section.type).plein
+    : prochaine ? 'var(--accent)' : '';
 }
 
 // ---------- Édition ----------

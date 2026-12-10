@@ -1,4 +1,4 @@
-// Version : Lot R – 10/12/2026
+// Version : Lot T – 10/12/2026
 
 let api = null;
 let nomFichierCourant = '';
@@ -40,6 +40,7 @@ function definirPartitionVisible(visible) {
 
 function afficherTitre(texte) {
   document.getElementById('titreMorceau').textContent = texte;
+  document.getElementById('titreBarre').textContent = texte;
 }
 
 // ---------- Réglages mémorisés (localStorage) ----------
@@ -289,6 +290,7 @@ function majBoutonsLecture() {
   majBandeauBoucle(); // caché pendant l'édition des sections
   document.getElementById('boutonMixage').disabled = !partitionAffichee;
   document.getElementById('boutonZoomAjuster').disabled = !partitionAffichee || titreSeulAffiche();
+  document.getElementById('boutonAjusterEcran').disabled = document.getElementById('boutonZoomAjuster').disabled;
   document.getElementById('boutonVueStructure').disabled = !partitionAffichee || editionSectionsActive() || titreSeulAffiche();
   // Ajouter à une playlist : il faut un morceau de la bibliothèque ouvert
   document.getElementById('boutonAjouterPlaylist').disabled = !(partitionAffichee && idMorceauCourant);
@@ -1721,6 +1723,7 @@ function initialiserZoom() {
   document.getElementById('boutonZoomPlus').addEventListener('click', () => changerZoom(zoomActuel + ZOOM_PAS));
   document.getElementById('boutonZoomValeur').addEventListener('click', () => changerZoom(100));
   document.getElementById('boutonZoomAjuster').addEventListener('click', ajusterZoomLargeur);
+  document.getElementById('boutonAjusterEcran').addEventListener('click', ajusterZoomLargeur); // Lot U : tout à l'écran
 }
 
 // ----- « Ajuster » : 4 mesures dans la largeur de l'écran -----
@@ -2404,12 +2407,15 @@ function initialiserLienPlaylists() {
   });
 }
 
-// Pastille de lecture : « Suivant : Titre » à la place de la prochaine section,
+// Pastille de lecture et barre du bas : « Suivant : Titre » à la place de la prochaine section,
 // dans la dernière section du morceau (ou s'il n'y a pas de section) et seulement pendant une playlist
 function majSuivantPlaylist(index) {
   const texte = texteSuivantPlaylist();
   if (texte && !prochaineSectionJouee(rangPosition, index)) {
     document.getElementById('infosSection').textContent = texte;
+    const suivant = document.getElementById('suivantBarre');
+    suivant.textContent = texte;
+    suivant.style.color = ''; // pas une section : couleur normale
   }
 }
 
@@ -2479,9 +2485,9 @@ function initialiserPleinEcran() {
     fermerPanneaux();
     montrerBarre();
   });
-  // Chaque appui dans la barre ou dans un panneau relance les 3 s
+  // Chaque appui dans les barres ou dans un panneau relance les 3 s
   document.addEventListener('pointerdown', (evenement) => {
-    if (evenement.target.closest('#barreOutils, #bandeauPlaylist, .panneau')) {
+    if (evenement.target.closest('#barreOutils, #barreBas, #bandeauPlaylist, .panneau')) {
       montrerBarre();
     }
   });
