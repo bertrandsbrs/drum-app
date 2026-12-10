@@ -1,4 +1,4 @@
-/* Version : Lot T – 10/12/2026 */
+/* Version : Lot U – 10/12/2026 */
 
 /* Thème Ardoise (Lot S) : les couleurs de l'interface passent toutes par ces variables */
 :root {
@@ -92,6 +92,11 @@ body {
   color: var(--textePasse);
   opacity: 0.5;
   cursor: default;
+}
+
+#barreOutils #boutonAjusterEcran[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--fondAccent);
 }
 
 #boutonMenu {
@@ -1167,6 +1172,12 @@ body.vueStructure #planMorceau {
   -webkit-overflow-scrolling: touch;
   padding: 8px 6px 90px; /* place libre pour la pastille de lecture */
   background: var(--fond);
+  touch-action: pan-y; /* le pincement change la taille des tuiles */
+}
+
+/* « Ajuster » et tout tient : pas de marge qui ferait défiler pour rien */
+#vueStructure.tientALEcran {
+  padding-bottom: 8px;
 }
 
 #vueStructure[hidden] {
@@ -1175,8 +1186,20 @@ body.vueStructure #planMorceau {
 
 /* Maquette A : en-tête (nom + total) au-dessus des cases, 8 cases par ligne en 2 groupes de 4 */
 #grilleStructure {
-  max-width: 900px;
-  margin: 0 auto;
+  --hauteurTuile: 44px;
+  --policeTuile: 18px;
+  --policeEntete: 15px;
+  --ecartTuile: 4px;
+}
+
+.colonnesStructure {
+  display: grid;
+  align-items: start;
+  column-gap: 14px;
+}
+
+.colonneStructure {
+  min-width: 0;
 }
 
 .resumeStructure {
@@ -1188,15 +1211,13 @@ body.vueStructure #planMorceau {
 .rangeeStructure {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  margin-bottom: 6px;
-  padding: 4px 4px;
-  border: 2px solid transparent;
+  gap: 2px;
+  margin-bottom: var(--ecartTuile);
+  padding: 1px 4px;
   border-radius: 8px;
 }
 
 .rangeeStructure.enCours {
-  border-color: transparent;
   background: var(--fondBarre);
 }
 
@@ -1208,10 +1229,13 @@ body.vueStructure #planMorceau {
 }
 
 .nomStructure {
-  font-size: 14px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: var(--policeEntete);
   font-weight: 600;
   line-height: 1.2;
-  overflow-wrap: anywhere;
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--pleinTuile, var(--texteDoux));
@@ -1220,7 +1244,8 @@ body.vueStructure #planMorceau {
 .totalStructure {
   flex: 0 0 auto;
   color: var(--texteDoux);
-  font-size: 12px;
+  font-size: max(11px, calc(var(--policeEntete) - 2px));
+  line-height: 1.2;
   white-space: nowrap;
 }
 
@@ -1247,23 +1272,23 @@ body.vueStructure #planMorceau {
 .casesStructure {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 4px 10px;
+  gap: var(--ecartTuile) calc(var(--ecartTuile) * 2);
   min-width: 0;
 }
 
 .groupeStructure {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 3px;
+  gap: var(--ecartTuile);
 }
 
 .caseStructure {
   position: relative;
   min-width: 0;
-  height: 44px;
+  height: var(--hauteurTuile);
   padding: 0;
   font: inherit;
-  font-size: 15px;
+  font-size: var(--policeTuile);
   font-weight: 600;
   color: var(--texte);
   background: var(--fondTuile, var(--fondRelief));
@@ -1274,8 +1299,8 @@ body.vueStructure #planMorceau {
 
 /* Mesures hors section : cases plus basses, grises */
 .rangeeStructure.horsSection .caseStructure {
-  height: 30px;
-  font-size: 12px;
+  height: calc(var(--hauteurTuile) * 0.7);
+  font-size: max(11px, calc(var(--policeTuile) - 3px));
   font-weight: 400;
   color: var(--texteDoux);
 }
@@ -1324,6 +1349,18 @@ body.vueStructure #planMorceau {
   cursor: pointer;
 }
 
+/* « Ajuster » : en-têtes compacts (comme la maquette) ; le toucher déborde un peu au-dessus */
+#vueStructure.ajustee .enteteBouton {
+  position: relative;
+  min-height: 0;
+}
+
+#vueStructure.ajustee .enteteBouton::after {
+  content: '';
+  position: absolute;
+  inset: -8px 0 0;
+}
+
 /* Mesures choisies pendant l'édition des sections : bord épais ambre, fond inchangé */
 .rangeeStructure .caseStructure.choisie {
   border-color: var(--accent);
@@ -1353,36 +1390,6 @@ body.vueStructure #planMorceau {
 .boutonModifierStructure:disabled {
   opacity: 0.45;
   cursor: default;
-}
-
-/* Paysage : nom + total dans une colonne de 120 px à gauche, cases à droite */
-@media (orientation: landscape) {
-  .rangeeStructure {
-    flex-direction: row;
-    align-items: flex-start;
-    gap: 8px;
-  }
-
-  .enteteStructure {
-    flex: 0 0 120px;
-    flex-wrap: wrap;
-    padding-top: 0;
-  }
-
-  /* Noms en majuscules : le total passe dessous plutôt que de couper le nom dans la colonne de 120 px */
-  .enteteBouton {
-    flex-wrap: wrap;
-    align-content: center;
-  }
-
-  .nomStructure {
-    font-size: 13px;
-    letter-spacing: 0.02em;
-  }
-
-  .casesStructure {
-    flex: 1 1 0;
-  }
 }
 
 .aideStructure {

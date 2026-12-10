@@ -1,4 +1,4 @@
-// Version : Lot T – 10/12/2026
+// Version : Lot U – 10/12/2026
 
 let api = null;
 let nomFichierCourant = '';
@@ -187,6 +187,7 @@ function surAffichageTermine() {
 
 function surPositionsMesuresPretes() {
   controlerAjustement();
+  controlerAjustementEcran();
   if (partitionAffichee) {
     dessinerSections();
     rafraichirPastilleSuivant();
@@ -238,6 +239,7 @@ function vueVoulueALOuverture() {
 
 function chargerMorceau(arrayBuffer, nomFichier) {
   ajustement = null;
+  ajustementEcran = null;
   vueAOuvrir = true;
   nomFichierCourant = nomFichier;
   partitionAffichee = false;
@@ -1670,8 +1672,73 @@ function zoomValide(valeur) {
 
 function afficherZoom() {
   document.getElementById('boutonZoomValeur').textContent = zoomActuel + ' %';
-  document.getElementById('boutonZoomMoins').disabled = zoomActuel <= ZOOM_MIN;
-  document.getElementById('boutonZoomPlus').disabled = zoomActuel >= ZOOM_MAX;
+  majBoutonsZoomBarre();
+}
+
+// − / Ajuster / + de la barre : ils agissent sur les tuiles en vue Structure, sinon sur la partition
+function majBoutonsZoomBarre() {
+  const tuiles = structureVisible();
+  const hauteur = hauteurTuilesAffichee();
+  document.getElementById('boutonZoomMoins').disabled = tuiles ? hauteur <= ECHELLE_TUILES[0] : zoomActuel <= ZOOM_MIN;
+  document.getElementById('boutonZoomPlus').disabled = tuiles
+    ? hauteur >= ECHELLE_TUILES[ECHELLE_TUILES.length - 1] : zoomActuel >= ZOOM_MAX;
+  const ajuste = tuiles && !tailleTuilesChoisie();
+  document.getElementById('boutonAjusterEcran').setAttribute('aria-pressed', ajuste ? 'true' : 'false');
+}
+
+// ----- Taille des tuiles (clé `tailleTuiles` ; absente ou null = « Ajuster ») -----
+
+function tailleTuilesChoisie() {
+  const valeur = lireReglages().tailleTuiles;
+  return ECHELLE_TUILES.includes(valeur) ? valeur : null;
+}
+
+function choisirTailleTuiles(hauteur) {
+  enregistrerReglage('tailleTuiles', hauteur);
+  miseEnPageStructure();
+  garderCaseVisible();
+}
+
+// `sens` : -1 ou 1 ; on part de la hauteur affichée, même si elle vient d'« Ajuster »
+function changerTailleTuiles(sens) {
+  const hauteur = hauteurTuilesAffichee();
+  const suivante = sens > 0
+    ? ECHELLE_TUILES.find((valeur) => valeur > hauteur)
+    : ECHELLE_TUILES.filter((valeur) => valeur < hauteur).pop();
+  if (suivante) {
+    choisirTailleTuiles(suivante);
+  }
+}
+
+// Pincement sur la grille : hauteur de l'échelle la plus proche de « hauteur de départ × écartement »
+function initialiserPincementTuiles() {
+  const vue = document.getElementById('vueStructure');
+  let geste = null; // { distance, hauteur }
+  vue.addEventListener('touchstart', (evenement) => {
+    geste = evenement.touches.length === 2
+      ? { distance: distanceEntreDoigts(evenement.touches), hauteur: hauteurTuilesAffichee() }
+      : null;
+  }, { passive: true });
+  vue.addEventListener('touchmove', (evenement) => {
+    if (!geste || evenement.touches.length !== 2) {
+      return;
+    }
+    evenement.preventDefault();
+    const rapport = distanceEntreDoigts(evenement.touches) / geste.distance;
+    if (Math.abs(rapport - 1) < 0.08) {
+      return; // deux doigts posés sans écarter : on reste ajusté
+    }
+    const visee = geste.hauteur * rapport;
+    const proche = ECHELLE_TUILES.reduce((a, b) => (Math.abs(b - visee) < Math.abs(a - visee) ? b : a));
+    if (proche !== hauteurTuilesAffichee()) {
+      choisirTailleTuiles(proche);
+    }
+  }, { passive: false });
+  const fin = () => {
+    geste = null;
+  };
+  vue.addEventListener('touchend', fin);
+  vue.addEventListener('touchcancel', fin);
 }
 
 // Change le zoom sans arrêter la lecture ; garde au même endroit le point `centreZoom`
@@ -1719,11 +1786,30 @@ function appliquerDefilementApresZoom() {
 
 function initialiserZoom() {
   afficherZoom();
-  document.getElementById('boutonZoomMoins').addEventListener('click', () => changerZoom(zoomActuel - ZOOM_PAS));
-  document.getElementById('boutonZoomPlus').addEventListener('click', () => changerZoom(zoomActuel + ZOOM_PAS));
+  document.getElementById('boutonZoomMoins').addEventListener('click', () => {
+    if (structureVisible()) {
+      changerTailleTuiles(-1);
+    } else {
+      changerZoom(zoomActuel - ZOOM_PAS);
+    }
+  });
+  document.getElementById('boutonZoomPlus').addEventListener('click', () => {
+    if (structureVisible()) {
+      changerTailleTuiles(1);
+    } else {
+      changerZoom(zoomActuel + ZOOM_PAS);
+    }
+  });
   document.getElementById('boutonZoomValeur').addEventListener('click', () => changerZoom(100));
   document.getElementById('boutonZoomAjuster').addEventListener('click', ajusterZoomLargeur);
-  document.getElementById('boutonAjusterEcran').addEventListener('click', ajusterZoomLargeur); // Lot U : tout à l'écran
+  document.getElementById('boutonAjusterEcran').addEventListener('click', () => {
+    if (structureVisible()) {
+      choisirTailleTuiles(null);
+    } else {
+      ajusterPartitionEcran();
+    }
+  });
+  initialiserPincementTuiles();
 }
 
 // ----- « Ajuster » : 4 mesures dans la largeur de l'écran -----
@@ -1835,6 +1921,90 @@ function controlerAjustement() {
   }
   ajustement = { zoom: suivant, rendus: etape.rendus + 1, zoomValable: etape.zoomValable };
   appliquerZoomAjuste(suivant);
+}
+
+// ----- « Ajuster » : toute la partition à l'écran -----
+
+let ajustementEcran = null; // contrôle après rendu : { zoom, rendus, zoomValable }
+
+// Place prise et place disponible : en hauteur en mode page, en largeur en mode ligne
+function mesurerPartition() {
+  const lignes = lignesDessinees();
+  if (!partitionAffichee || lignes.length === 0) {
+    return null;
+  }
+  const zone = document.getElementById('zonePartition');
+  const partition = document.getElementById('partition');
+  const horizontal = modeAffichageActuel === 'horizontal';
+  const total = Math.max(...lignes.map((ligne) => (horizontal
+    ? partition.offsetLeft + ligne.realBounds.x + ligne.realBounds.w
+    : partition.offsetTop + ligne.realBounds.y + ligne.realBounds.h)));
+  return { total: total, dispo: horizontal ? zone.clientWidth : zone.clientHeight };
+}
+
+function appliquerZoomEcran(zoom, rendus, zoomValable) {
+  ajustementEcran = { zoom: zoom, rendus: rendus, zoomValable: zoomValable };
+  centreZoom = null;
+  changerZoom(zoom);
+  defilementApresZoom = { gauche: 0, haut: 0 }; // on montre le début
+}
+
+// Zoom à essayer. En page, agrandir ajoute aussi des lignes : la hauteur suit à peu près le carré du zoom.
+function zoomEstime(mesure) {
+  const rapport = mesure.dispo / mesure.total;
+  const page = modeAffichageActuel === 'page';
+  return zoomArrondiEnDessous(zoomActuel * (page && rapport > 1 ? Math.sqrt(rapport) : rapport));
+}
+
+// Un toucher : le plus grand zoom qui fait tout tenir. Ce n'est pas un mode, le zoom reste réglable.
+function ajusterPartitionEcran() {
+  const mesure = mesurerPartition();
+  if (!mesure) {
+    return;
+  }
+  ajustement = null;
+  const zone = document.getElementById('zonePartition');
+  zone.scrollLeft = 0;
+  zone.scrollTop = 0;
+  const zoomVise = zoomEstime(mesure);
+  if (zoomVise === zoomActuel) {
+    ajustementEcran = { zoom: zoomActuel, rendus: 0, zoomValable: null };
+    controlerAjustementEcran(); // rien à redessiner : on contrôle tout de suite
+    return;
+  }
+  appliquerZoomEcran(zoomVise, 1, mesure.total <= mesure.dispo && zoomVise > zoomActuel ? zoomActuel : null);
+}
+
+// Les lignes s'habillent autrement à chaque zoom : trop grand = −10 % ; de la place = on essaie plus grand
+function controlerAjustementEcran() {
+  const etape = ajustementEcran;
+  if (!etape) {
+    return;
+  }
+  ajustementEcran = null;
+  const mesure = mesurerPartition();
+  if (!mesure || zoomActuel !== etape.zoom) {
+    return; // zoom changé à la main entre-temps
+  }
+  if (mesure.total > mesure.dispo) {
+    if (zoomActuel <= ZOOM_MIN) {
+      afficherMessageBibliotheque('Trop long pour tenir à l’écran');
+      return;
+    }
+    let suivant = zoomValide(zoomActuel - ZOOM_PAS);
+    // Un zoom qui tenait est connu : on y retourne plutôt que de multiplier les rendus
+    if (etape.zoomValable !== null && (suivant <= etape.zoomValable || etape.rendus >= RENDUS_AJUSTEMENT_MAX)) {
+      suivant = etape.zoomValable;
+    }
+    appliquerZoomEcran(suivant, etape.rendus + 1, etape.zoomValable);
+    ajustementEcran.depasse = true;
+    return;
+  }
+  // Il reste de la place : on essaie plus grand (sauf si le cran au-dessus vient déjà de dépasser)
+  if (etape.rendus < RENDUS_AJUSTEMENT_MAX && zoomActuel < ZOOM_MAX && !etape.depasse) {
+    const suivant = Math.max(zoomEstime(mesure), zoomValide(zoomActuel + ZOOM_PAS));
+    appliquerZoomEcran(suivant, etape.rendus + 1, zoomActuel);
+  }
 }
 
 // ---------- Mode d'affichage : page verticale / ligne horizontale ----------
@@ -2172,6 +2342,9 @@ function basculerVueStructure() {
 function initialiserLienStructure() {
   initialiserStructure({
     lireMesuresJouees: listeMesuresJouees,
+    lireTailleTuiles: tailleTuilesChoisie,
+    surTailleTuiles: majBoutonsZoomBarre,
+    enLecture: () => lectureEnCours,
     surChoixRang: allerAuRang,
     surChoixMesure: allerALaMesure,
     surChoixSection: allerALaSection,

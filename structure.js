@@ -1,4 +1,4 @@
-// Version : Lot S – 10/12/2026
+// Version : Lot U – 10/12/2026
 
 // Vue Structure : grille de mesures, une rangée par section, et suivi de la lecture.
 // Utilise l'objet `api` d'alphaTab et les fonctions de sections.js (lireSections, nomAffiche, TYPES_SECTION,
@@ -7,6 +7,7 @@
 // Depuis le Lot N, c'est aussi le point d'entrée de l'édition des sections sur les tuiles.
 // Depuis le Lot O : appui long (boucle), rappels surAppuiLongRang(rang) et surAppuiLongSection(section, debut, fin).
 // Depuis le Lot Q : note du morceau sous le résumé (definirNoteStructure), rappel surModifierNote().
+// Depuis le Lot U : taille des tuiles et « Ajuster » en colonnes ; rappels lireTailleTuiles(), surTailleTuiles(), enLecture().
 
 const MESURES_PAR_GROUPE = 4;
 
@@ -93,6 +94,143 @@ function marquerBoucleStructure(boucle, choix) {
   });
 }
 
+// ---------- Taille des tuiles et « Ajuster » (Lot U) ----------
+
+const ECHELLE_TUILES = [24, 28, 32, 36, 40, 44, 52, 60, 72, 84, 96]; // hauteurs choisies avec − / +
+const HAUTEUR_TUILE_MIN = 18; // « Ajuster » : en dessous, on fait défiler
+const HAUTEUR_TUILE_MAX = 96;
+const TUILES_PAR_LIGNE = 8;
+const COLONNES_MAX = 4;
+const PLACE_PASTILLE_PX = 64; // plein écran : place de la pastille de lecture
+const DELAI_MISE_EN_PAGE_MS = 150;
+
+let listeRangeesStructure = []; // rangées dans l'ordre (réparties en colonnes)
+let colonnesStructure = null; // conteneur des colonnes
+let hauteurTuiles = 44; // hauteur affichée
+let minuteurMiseEnPage = null;
+
+function hauteurTuilesAffichee() {
+  return hauteurTuiles;
+}
+
+// Hauteur des tuiles en px ; les textes et les écarts suivent
+function appliquerTailleTuiles(hauteur) {
+  const entre = (valeur, mini, maxi) => Math.min(maxi, Math.max(mini, Math.round(valeur)));
+  const style = document.getElementById('grilleStructure').style;
+  hauteurTuiles = hauteur;
+  style.setProperty('--hauteurTuile', hauteur + 'px');
+  style.setProperty('--policeTuile', entre(hauteur * 0.4, 11, 28) + 'px');
+  style.setProperty('--policeEntete', entre(hauteur * 0.35, 12, 20) + 'px');
+  style.setProperty('--ecartTuile', (hauteur > 60 ? 6 : entre(hauteur / 11, 2, 5)) + 'px');
+}
+
+// Répartit les rangées dans l'ordre, par blocs consécutifs, en équilibrant le nombre de lignes de tuiles
+function repartirRangees(nombre) {
+  const lignes = listeRangeesStructure.map((rangee) => Math.ceil(rangee.nombre / TUILES_PAR_LIGNE));
+  const decouper = (limite) => {
+    const blocs = [[]];
+    let hauteur = 0;
+    listeRangeesStructure.forEach((rangee, i) => {
+      if (hauteur + lignes[i] > limite && blocs[blocs.length - 1].length > 0) {
+        blocs.push([]);
+        hauteur = 0;
+      }
+      blocs[blocs.length - 1].push(rangee);
+      hauteur += lignes[i];
+    });
+    return blocs;
+  };
+  let limite = Math.ceil(lignes.reduce((total, n) => total + n, 0) / nombre);
+  while (decouper(limite).length > nombre) {
+    limite++;
+  }
+  const blocs = decouper(limite);
+  colonnesStructure.style.gridTemplateColumns = 'repeat(' + blocs.length + ', minmax(0, 1fr))';
+  colonnesStructure.replaceChildren(...blocs.map((bloc) => {
+    const colonne = document.createElement('div');
+    colonne.className = 'colonneStructure';
+    colonne.append(...bloc.map((rangee) => rangee.element));
+    return colonne;
+  }));
+}
+
+// Plus grandes tuiles qui font tenir tout le morceau, sur 1 à 4 colonnes
+function ajusterTuiles() {
+  const vue = document.getElementById('vueStructure');
+  if (vue.hidden || !colonnesStructure) {
+    return;
+  }
+  const defilement = vue.scrollTop;
+  const place = document.body.classList.contains('pleinEcran') ? PLACE_PASTILLE_PX : 0;
+  vue.classList.add('ajustee');
+  vue.classList.remove('tientALEcran');
+  let meilleur = { colonnes: 1, hauteur: 0 };
+  let secours = { colonnes: 1, total: Infinity }; // rien ne tient : colonnes qui défilent le moins
+  for (let nombre = 1; nombre <= Math.min(COLONNES_MAX, listeRangeesStructure.length); nombre++) {
+    repartirRangees(nombre);
+    appliquerTailleTuiles(HAUTEUR_TUILE_MIN);
+    const largeur = colonnesStructure.querySelector('.caseStructure').offsetWidth;
+    let haut = Math.min(HAUTEUR_TUILE_MAX, Math.floor(largeur * 1.1));
+    if (nombre > 1 && haut < HAUTEUR_TUILE_MIN) {
+      continue; // colonnes trop étroites
+    }
+    if (colonnesStructure.offsetHeight < secours.total) {
+      secours = { colonnes: nombre, total: colonnesStructure.offsetHeight };
+    }
+    const dispo = vue.clientHeight - place - 4
+      - (colonnesStructure.getBoundingClientRect().top - vue.getBoundingClientRect().top + vue.scrollTop);
+    let bas = HAUTEUR_TUILE_MIN;
+    haut = Math.max(HAUTEUR_TUILE_MIN, haut);
+    while (bas <= haut) {
+      const milieu = (bas + haut) >> 1;
+      appliquerTailleTuiles(milieu);
+      if (colonnesStructure.offsetHeight <= dispo) {
+        if (milieu > meilleur.hauteur) {
+          meilleur = { colonnes: nombre, hauteur: milieu };
+        }
+        bas = milieu + 1;
+      } else {
+        haut = milieu - 1;
+      }
+    }
+  }
+  repartirRangees(meilleur.hauteur ? meilleur.colonnes : secours.colonnes);
+  appliquerTailleTuiles(meilleur.hauteur || HAUTEUR_TUILE_MIN);
+  vue.classList.toggle('tientALEcran', meilleur.hauteur > 0);
+  vue.scrollTop = meilleur.hauteur ? 0 : defilement;
+}
+
+// Taille choisie avec − / + (une colonne), sinon « Ajuster »
+function miseEnPageStructure() {
+  const vue = document.getElementById('vueStructure');
+  if (!vue.hidden && colonnesStructure) {
+    const choisie = rappelsStructure.lireTailleTuiles ? rappelsStructure.lireTailleTuiles() : null;
+    if (ECHELLE_TUILES.includes(choisie)) {
+      vue.classList.remove('ajustee', 'tientALEcran');
+      repartirRangees(1);
+      appliquerTailleTuiles(choisie);
+    } else {
+      ajusterTuiles();
+    }
+  }
+  if (rappelsStructure.surTailleTuiles) {
+    rappelsStructure.surTailleTuiles();
+  }
+}
+
+// Rotation, bandeau, plein écran : recalcul groupé. Rien pendant les 3 s où les barres reviennent en lecture.
+function planifierMiseEnPage() {
+  clearTimeout(minuteurMiseEnPage);
+  minuteurMiseEnPage = setTimeout(() => {
+    const classes = document.body.classList;
+    if (classes.contains('pleinEcran') && classes.contains('barreVisible')) {
+      return;
+    }
+    miseEnPageStructure();
+    garderCaseVisible();
+  }, DELAI_MISE_EN_PAGE_MS);
+}
+
 // ---------- Note du morceau ----------
 
 let noteStructure = ''; // note du morceau ouvert ('' = aucune)
@@ -100,6 +238,7 @@ let noteStructure = ''; // note du morceau ouvert ('' = aucune)
 function definirNoteStructure(texte) {
   noteStructure = texte || '';
   placerNoteStructure();
+  planifierMiseEnPage();
 }
 
 // Pose, met à jour ou retire la note sous la ligne de résumé, sans refaire la grille
@@ -144,6 +283,7 @@ function afficherStructure(visible) {
   document.getElementById('zonePartition').classList.toggle('sousStructure', visible);
   document.body.classList.toggle('vueStructure', visible);
   majBoutonVue(visible);
+  miseEnPageStructure();
   if (visible) {
     garderCaseVisible();
   }
@@ -285,6 +425,9 @@ function construireStructure() {
   casesChoisiesStructure = [];
   boutonModifierStructure = null;
   mesureEnCoursStructure = -1;
+  listeRangeesStructure = [];
+  colonnesStructure = null;
+  rangeeSuivie = null;
   if (total === 0) {
     return;
   }
@@ -310,6 +453,9 @@ function construireStructure() {
       groupes.push({ section: section, rangs: [rang] });
     }
   });
+  colonnesStructure = document.createElement('div');
+  colonnesStructure.className = 'colonnesStructure';
+  grille.append(colonnesStructure);
   groupes.forEach((groupe) => {
     const section = groupe.section;
     const rangee = section
@@ -321,8 +467,9 @@ function construireStructure() {
       rangee.element.classList.add('horsSection');
     }
     remplirRangee(rangee, groupe.rangs, section);
-    grille.append(rangee.element);
+    listeRangeesStructure.push(rangee);
   });
+  repartirRangees(1);
 
   if (sections.length === 0) {
     const aide = document.createElement('p');
@@ -343,6 +490,7 @@ function construireStructure() {
   majBoutonModifierStructure();
   marquerBoucleStructure(boucleStructure.boucle, boucleStructure.choix);
   marquerMesure(positionStructure < liste.length ? positionStructure : 0);
+  miseEnPageStructure();
 }
 
 // Position d'un rang dans sa rangée, pour la barre et la pastille : { section, position, total } (section null hors section)
@@ -366,12 +514,51 @@ function rangPourMesureStructure(index) {
 
 // ---------- Suivi de la lecture ----------
 
+let rangeeSuivie = null; // dernière rangée placée au tiers haut pendant la lecture
+
+// Vrai si les tuiles ne tiennent pas toutes à l'écran (le bouton du bas ne compte pas)
+function tuilesDepassent() {
+  const vue = document.getElementById('vueStructure');
+  if (!colonnesStructure) {
+    return false;
+  }
+  const place = document.body.classList.contains('pleinEcran') ? PLACE_PASTILLE_PX : 0;
+  const bas = colonnesStructure.getBoundingClientRect().bottom - vue.getBoundingClientRect().top + vue.scrollTop;
+  return bas > vue.clientHeight - place;
+}
+
+// En lecture, à chaque nouvelle rangée : défilement doux, haut de la rangée au tiers de l'écran
+function suivreRangee(vue, caseEnCours) {
+  const rangee = rangeesStructure[mesureEnCoursStructure];
+  if (rangee === rangeeSuivie) {
+    return false;
+  }
+  rangeeSuivie = rangee;
+  const origine = vue.getBoundingClientRect().top - vue.scrollTop;
+  const tiers = vue.clientHeight / 3;
+  let cible = rangee.element.getBoundingClientRect().top - origine - tiers;
+  // Très longue rangée : la tuile en cours doit rester à l'écran
+  const bas = caseEnCours.getBoundingClientRect().bottom - origine;
+  if (bas - cible > vue.clientHeight - 90) {
+    cible = caseEnCours.getBoundingClientRect().top - origine - tiers;
+  }
+  vue.scrollTo({ top: Math.max(0, cible), behavior: 'smooth' });
+  return true;
+}
+
 // Fait défiler la grille pour garder la case en cours visible (seulement si la vue est affichée)
 function garderCaseVisible() {
   const vue = document.getElementById('vueStructure');
   const caseEnCours = casesStructure[mesureEnCoursStructure];
-  if (vue.hidden || !caseEnCours) {
+  if (vue.hidden || !caseEnCours || !tuilesDepassent()) {
     return;
+  }
+  if (rappelsStructure.enLecture && rappelsStructure.enLecture()) {
+    if (suivreRangee(vue, caseEnCours)) {
+      return;
+    }
+  } else {
+    rangeeSuivie = null;
   }
   const cadre = vue.getBoundingClientRect();
   const boite = caseEnCours.getBoundingClientRect();
@@ -487,4 +674,7 @@ function majAvanceeStructure(fraction) {
 
 function initialiserStructure(rappels) {
   rappelsStructure = rappels || {};
+  new ResizeObserver(planifierMiseEnPage).observe(document.getElementById('vueStructure'));
+  // Entrée et sortie du plein écran (la taille de la vue ne change pas toujours)
+  new MutationObserver(planifierMiseEnPage).observe(document.body, { attributes: true, attributeFilter: ['class'] });
 }
