@@ -1,10 +1,11 @@
-// Version : Lot M – 09/12/2026
+// Version : Lot P – 10/12/2026
 
 // Bibliothèque des morceaux importés : IndexedDB, base « drumapp », magasin « morceaux ».
 // Champs d'un morceau (dans l'ordre) : id, titre, artiste, nomFichier, dateImport (ISO), fichier (ArrayBuffer),
 // sections (tableau, absent = aucune section), piste (index dans le fichier, absent = batterie, sinon 1re piste),
 // notation ('fichier' | 'partition' | 'tablature' | 'lesdeux', absent = 'fichier'),
-// vue ('structure' | 'partition', Lot M ; absent = 'structure' si le morceau a des sections, sinon 'partition').
+// vue ('structure' | 'partition', Lot M ; absent = 'structure' si le morceau a des sections, sinon 'partition'),
+// zoom (50 à 300 par 10) et modeAffichage ('page' | 'horizontal'), Lot P ; absents = dernier réglage utilisé.
 // Depuis le Lot K (base version 2), un second magasin « playlists » garde les playlists (voir plus bas).
 
 const NOM_BASE = 'drumapp';
@@ -161,6 +162,35 @@ function enregistrerVue(id, vue) {
       }
     };
   });
+}
+
+// Remplace le zoom et le mode page / ligne d'un morceau, sans toucher aux autres champs
+function enregistrerZoomEtMode(id, zoom, modeAffichage) {
+  return dansMagasin('readwrite', (magasin) => {
+    const lecture = magasin.get(id);
+    lecture.onsuccess = () => {
+      const morceau = lecture.result;
+      if (morceau) {
+        morceau.zoom = zoom;
+        morceau.modeAffichage = modeAffichage;
+        magasin.put(morceau);
+      }
+    };
+  });
+}
+
+// Un morceau au contenu identique (même renommé) : { id, titre, artiste }, sinon null
+async function chercherDoublon(contenu) {
+  const cherche = new Uint8Array(contenu);
+  const morceaux = await dansMagasin('readonly', (magasin) => magasin.getAll());
+  const identique = morceaux.find((morceau) => {
+    if (!morceau.fichier || morceau.fichier.byteLength !== cherche.length) {
+      return false;
+    }
+    const octets = new Uint8Array(morceau.fichier);
+    return octets.every((octet, i) => octet === cherche[i]);
+  });
+  return identique ? { id: identique.id, titre: identique.titre, artiste: identique.artiste } : null;
 }
 
 // ---------- Playlists (Lot K) ----------

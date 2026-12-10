@@ -1,11 +1,11 @@
-// Version : Lot O – 09/12/2026
+// Version : Lot P – 10/12/2026
 
 let api = null;
 let nomFichierCourant = '';
 let partitionAffichee = false; // vrai si une partition est affichée (quelle que soit la piste)
 let pisteAffichee = null; // piste alphaTab dessinée
 let notationChoisie = 'fichier'; // 'fichier' | 'partition' | 'tablature' | 'lesdeux'
-let affichageMemorise = null; // { piste, notation, vue } lus dans la fiche du morceau à ouvrir
+let affichageMemorise = null; // { piste, notation, vue, zoom, modeAffichage } lus dans la fiche du morceau à ouvrir
 let vueAOuvrir = false; // vrai tant que la vue d'ouverture du morceau (Structure ou partition) n'est pas appliquée
 let titreCourant = ''; // titre (et artiste) du morceau ouvert
 let recalageApresPiste = false; // vrai : après le rendu, on ramène l'écran sur le curseur
@@ -184,6 +184,7 @@ function surAffichageTermine() {
 }
 
 function surPositionsMesuresPretes() {
+  controlerAjustement();
   if (partitionAffichee) {
     dessinerSections();
     majSuivantPlaylist(dernierePosition.index);
@@ -234,6 +235,7 @@ function vueVoulueALOuverture() {
 }
 
 function chargerMorceau(arrayBuffer, nomFichier) {
+  ajustement = null;
   vueAOuvrir = true;
   nomFichierCourant = nomFichier;
   partitionAffichee = false;
@@ -257,6 +259,7 @@ function chargerMorceau(arrayBuffer, nomFichier) {
   afficherTitre(nomFichier);
   masquerMessage();
   definirChargement(true);
+  appliquerZoomEtModeMemorises(); // avant le chargement : un seul rendu, au bon zoom
   try {
     api.load(new Uint8Array(arrayBuffer));
   } catch (erreur) {
@@ -281,6 +284,7 @@ function majBoutonsLecture() {
   majBoutonModifierStructure();
   majBandeauBoucle(); // caché pendant l'édition des sections
   document.getElementById('boutonMixage').disabled = !partitionAffichee;
+  document.getElementById('boutonZoomAjuster').disabled = !partitionAffichee || titreSeulAffiche();
   document.getElementById('boutonVueStructure').disabled = !partitionAffichee || editionSectionsActive() || titreSeulAffiche();
   // Ajouter à une playlist : il faut un morceau de la bibliothèque ouvert
   document.getElementById('boutonAjouterPlaylist').disabled = !(partitionAffichee && idMorceauCourant);
@@ -1649,6 +1653,7 @@ function changerZoom(nouveauZoom) {
   } else {
     defilementApresZoom = null;
   }
+  memoriserZoomEtMode();
 }
 
 // Appelé à la fin du rendu : replace la partition là où l'œil la regardait
@@ -1667,6 +1672,118 @@ function initialiserZoom() {
   document.getElementById('boutonZoomMoins').addEventListener('click', () => changerZoom(zoomActuel - ZOOM_PAS));
   document.getElementById('boutonZoomPlus').addEventListener('click', () => changerZoom(zoomActuel + ZOOM_PAS));
   document.getElementById('boutonZoomValeur').addEventListener('click', () => changerZoom(100));
+  document.getElementById('boutonZoomAjuster').addEventListener('click', ajusterZoomLargeur);
+}
+
+// ----- « Ajuster » : 4 mesures dans la largeur de l'écran -----
+
+const MESURES_DANS_LA_LARGEUR = 4;
+const RENDUS_AJUSTEMENT_MAX = 3;
+
+let ajustement = null; // mode page, contrôle après rendu : { zoom, rendus, zoomValable }
+
+// Lignes de la partition telles qu'elles sont dessinées (positions des mesures d'alphaTab)
+function lignesDessinees() {
+  const positions = api && api.renderer && api.renderer.boundsLookup;
+  return positions ? positions.staffSystems.filter((ligne) => ligne.bars.length > 0) : [];
+}
+
+function medianeMesuresParLigne(lignes) {
+  const nombres = lignes.map((ligne) => ligne.bars.length).sort((a, b) => a - b);
+  const milieu = nombres.length >> 1;
+  return nombres.length % 2 ? nombres[milieu] : (nombres[milieu - 1] + nombres[milieu]) / 2;
+}
+
+// Arrondi à 10 % vers le bas, entre 50 et 300
+function zoomArrondiEnDessous(valeur) {
+  const arrondi = Math.floor((valeur + 0.001) / ZOOM_PAS) * ZOOM_PAS;
+  return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, arrondi));
+}
+
+// Point fixe : début de la ligne en cours (mode ligne : de la mesure en cours) s'il est à l'écran, sinon centre
+function pointFixeAjustement() {
+  const zone = document.getElementById('zonePartition');
+  const partition = document.getElementById('partition');
+  const index = dernierePosition.index;
+  const ligne = lignesDessinees().find((l) => l.bars.some((mesure) => mesure.index === index));
+  if (!ligne) {
+    return null;
+  }
+  const horizontal = modeAffichageActuel === 'horizontal';
+  const cadre = horizontal ? ligne.bars.find((mesure) => mesure.index === index).realBounds : ligne.realBounds;
+  const x = partition.offsetLeft + cadre.x - zone.scrollLeft;
+  const y = partition.offsetTop + cadre.y - zone.scrollTop;
+  if (horizontal) {
+    return x >= 0 && x < zone.clientWidth ? { x: x, y: 0 } : null;
+  }
+  return y >= 0 && y < zone.clientHeight ? { x: 0, y: y } : null;
+}
+
+function appliquerZoomAjuste(zoom) {
+  centreZoom = pointFixeAjustement();
+  changerZoom(zoom);
+}
+
+// Un toucher : zoom qui met 4 mesures dans la largeur. Ce n'est pas un mode, le zoom reste réglable.
+function ajusterZoomLargeur() {
+  const lignes = lignesDessinees();
+  if (!partitionAffichee || lignes.length === 0) {
+    return;
+  }
+  ajustement = null;
+  if (modeAffichageActuel === 'horizontal') {
+    const mesures = lignes[0].bars;
+    const comptees = mesures.length > 1 ? mesures.slice(1) : mesures; // la 1re porte la clé
+    const moyenne = comptees.reduce((total, mesure) => total + mesure.realBounds.w, 0) / comptees.length;
+    const largeur = document.getElementById('zonePartition').clientWidth;
+    appliquerZoomAjuste(zoomArrondiEnDessous(zoomActuel * largeur / (MESURES_DANS_LA_LARGEUR * moyenne)));
+    return;
+  }
+  const zoomVise = zoomArrondiEnDessous(zoomActuel * medianeMesuresParLigne(lignes) / MESURES_DANS_LA_LARGEUR);
+  if (zoomVise === zoomActuel) {
+    ajustement = { zoom: zoomActuel, rendus: 0, zoomValable: null };
+    controlerAjustement(); // rien à redessiner : on contrôle tout de suite
+    return;
+  }
+  ajustement = { zoom: zoomVise, rendus: 1, zoomValable: null };
+  appliquerZoomAjuste(zoomVise);
+}
+
+// Mode page : les lignes ne s'habillent pas proportionnellement au zoom, on corrige de 10 % (3 rendus au plus)
+function controlerAjustement() {
+  const etape = ajustement;
+  if (!etape) {
+    return;
+  }
+  ajustement = null;
+  const lignes = lignesDessinees();
+  // Zoom ou mode changé à la main entre-temps : on laisse faire
+  if (zoomActuel !== etape.zoom || modeAffichageActuel !== 'page' || lignes.length === 0) {
+    return;
+  }
+  const mediane = medianeMesuresParLigne(lignes);
+  if (mediane === MESURES_DANS_LA_LARGEUR) {
+    return;
+  }
+  let suivant;
+  if (mediane < MESURES_DANS_LA_LARGEUR) {
+    // Valeur correcte ; on tente 10 % de moins s'il reste de quoi revenir en arrière
+    if (etape.zoomValable !== null || etape.rendus > RENDUS_AJUSTEMENT_MAX - 2) {
+      return;
+    }
+    suivant = zoomValide(zoomActuel - ZOOM_PAS);
+    etape.zoomValable = zoomActuel;
+  } else if (etape.zoomValable !== null) {
+    appliquerZoomAjuste(etape.zoomValable); // l'essai a mis trop de mesures : retour
+    return;
+  } else {
+    suivant = zoomValide(zoomActuel + ZOOM_PAS);
+  }
+  if (suivant === zoomActuel || etape.rendus >= RENDUS_AJUSTEMENT_MAX) {
+    return;
+  }
+  ajustement = { zoom: suivant, rendus: etape.rendus + 1, zoomValable: etape.zoomValable };
+  appliquerZoomAjuste(suivant);
 }
 
 // ---------- Mode d'affichage : page verticale / ligne horizontale ----------
@@ -1713,6 +1830,7 @@ function changerModeAffichage(mode) {
     recalageApresMode = true;
     api.render();
   }
+  memoriserZoomEtMode();
 }
 
 // Après le changement de mode : la mesure en cours reste à l'écran, même à l'arrêt
@@ -1733,6 +1851,58 @@ function initialiserModeAffichage() {
     changerModeAffichage(modeAffichageActuel === 'page' ? 'horizontal' : 'page');
   });
 }
+
+// ---------- Zoom et mode par morceau ----------
+
+const DELAI_MEMOIRE_AFFICHAGE_MS = 1000;
+const affichageRecent = new Map(); // id -> { zoom, modeAffichage } changés depuis l'ouverture de l'app
+const ecrituresAffichage = new Map(); // id -> minuteur de l'écriture en attente
+
+function ecrireZoomEtMode(id) {
+  clearTimeout(ecrituresAffichage.get(id));
+  ecrituresAffichage.delete(id);
+  const valeurs = affichageRecent.get(id);
+  enregistrerZoomEtMode(id, valeurs.zoom, valeurs.modeAffichage)
+    .catch(() => afficherMessageBibliotheque('Zoom non enregistré'));
+}
+
+// Après chaque changement : une seule écriture, 1 s après le dernier, dans le morceau ouvert à ce moment-là
+function memoriserZoomEtMode() {
+  const id = idMorceauCourant;
+  if (!id) {
+    return;
+  }
+  affichageRecent.set(id, { zoom: zoomActuel, modeAffichage: modeAffichageActuel });
+  clearTimeout(ecrituresAffichage.get(id));
+  ecrituresAffichage.set(id, setTimeout(() => ecrireZoomEtMode(id), DELAI_MEMOIRE_AFFICHAGE_MS));
+}
+
+// Zoom et mode du morceau qu'on ouvre, sinon dernier réglage utilisé. Pas de rendu ici : api.load le fait.
+function appliquerZoomEtModeMemorises() {
+  const reglages = lireReglages();
+  // Un changement fait pendant la session l'emporte sur une fiche lue à l'avance (playlists)
+  const memorise = affichageRecent.get(idMorceauCourant) || affichageMemorise || {};
+  zoomActuel = zoomValide(memorise.zoom || reglages.zoom);
+  modeAffichageActuel = modeValide(memorise.modeAffichage || reglages.modeAffichage);
+  api.settings.display.scale = zoomActuel / 100;
+  api.settings.display.layoutMode = layoutDuMode(modeAffichageActuel);
+  api.updateSettings();
+  afficherZoom();
+  appliquerClasseMode();
+  const zone = document.getElementById('zonePartition');
+  zone.scrollLeft = 0;
+  zone.scrollTop = 0;
+  centreZoom = null;
+  defilementApresZoom = null;
+  recalageApresMode = false;
+}
+
+// App mise en arrière-plan ou fermée avant la fin du délai : on écrit tout de suite
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') {
+    Array.from(ecrituresAffichage.keys()).forEach(ecrireZoomEtMode);
+  }
+});
 
 // ---------- Zoom au pincement ----------
 
@@ -2370,8 +2540,49 @@ function initialiserCommandes() {
 
 // ---------- Ouverture d'un fichier ----------
 
-// « Importer » : enregistre le fichier dans la bibliothèque, puis l'ouvre
+// « Importer » : si le même contenu est déjà dans la bibliothèque, on demande avant de rien changer
 async function ouvrirFichierChoisi(fichier) {
+  let doublon = null;
+  try {
+    doublon = await chercherDoublon(await fichier.arrayBuffer());
+  } catch (erreur) {
+    doublon = null; // base indisponible : import sans message
+  }
+  if (doublon) {
+    demanderImportDoublon(fichier, doublon);
+    return;
+  }
+  await importerFichier(fichier);
+}
+
+// Feuille du bas « Déjà dans la bibliothèque » ; Annuler (ou toucher le voile) ne change rien
+function demanderImportDoublon(fichier, doublon) {
+  fermerPanneaux(); // le menu ☰ passerait au-dessus de la feuille
+  ouvrirFeuillePlaylist('Déjà dans la bibliothèque', (corps) => {
+    const texte = document.createElement('p');
+    const nom = doublon.artiste ? doublon.titre + ' – ' + doublon.artiste : doublon.titre;
+    texte.textContent = '« ' + nom + ' » est déjà dans la bibliothèque.';
+    const boutons = document.createElement('div');
+    boutons.className = 'boutonsPl';
+    const garder = document.createElement('button');
+    garder.type = 'button';
+    garder.textContent = 'Garder les deux';
+    garder.addEventListener('click', () => {
+      fermerFeuillePlaylist();
+      importerFichier(fichier);
+    });
+    const annuler = document.createElement('button');
+    annuler.type = 'button';
+    annuler.className = 'gris';
+    annuler.textContent = 'Annuler';
+    annuler.addEventListener('click', fermerFeuillePlaylist);
+    boutons.append(garder, annuler);
+    corps.append(texte, boutons);
+  });
+}
+
+// Enregistre le fichier dans la bibliothèque, puis l'ouvre
+async function importerFichier(fichier) {
   let contenu = null;
   quitterPlaylist(true);
   idMorceauCourant = null;
@@ -2537,7 +2748,13 @@ async function ouvrirMorceauBibliotheque(id, depuisPlaylist, fichePrete) {
     idMorceauCourant = id;
     idImportEnCours = null;
     masquerBibliotheque();
-    affichageMemorise = { piste: morceau.piste, notation: morceau.notation, vue: morceau.vue };
+    affichageMemorise = {
+      piste: morceau.piste,
+      notation: morceau.notation,
+      vue: morceau.vue,
+      zoom: morceau.zoom,
+      modeAffichage: morceau.modeAffichage
+    };
     chargerMorceau(morceau.fichier, morceau.nomFichier);
     definirSections(morceau.sections); // dessinées à la fin du rendu
     return true;

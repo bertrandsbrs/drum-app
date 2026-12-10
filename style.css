@@ -1,4 +1,4 @@
-/* Version : Lot O – 09/12/2026 */
+/* Version : Lot P – 10/12/2026 */
 
 * {
   box-sizing: border-box;
@@ -126,7 +126,8 @@ body {
 }
 
 #boutonZoomMoins,
-#boutonZoomPlus {
+#boutonZoomPlus,
+#boutonZoomAjuster {
   font-size: 1.4rem;
   line-height: 1;
 }
