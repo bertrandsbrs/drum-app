@@ -1,4 +1,4 @@
-// Version : Lot Q – 10/12/2026
+// Version : Lot S – 10/12/2026
 
 // Vue Structure : grille de mesures, une rangée par section, et suivi de la lecture.
 // Utilise l'objet `api` d'alphaTab et les fonctions de sections.js (lireSections, nomAffiche, TYPES_SECTION,
@@ -16,7 +16,7 @@ let casesStructure = []; // tuile de chaque mesure jouée (indexée par rang jou
 let rangeesStructure = []; // rangée de chaque mesure jouée : { element, nom, section, premierRang, nombre }
 let rangsParIndexStructure = []; // pour chaque mesure écrite, les rangs joués de ses passages
 let mesuresJoueesStructure = []; // [{ index, debut, fin }] dans l'ordre de lecture
-let mesureEnCoursStructure = -1; // rang joué marqué en jaune
+let mesureEnCoursStructure = -1; // rang joué en cours
 let positionStructure = 0; // dernier rang reçu (pour remarquer la tuile après une reconstruction)
 let boutonModifierStructure = null; // bouton « Modifier les sections » en bas de la grille
 let casesChoisiesStructure = []; // cases marquées « choisie » pendant l'édition
@@ -195,7 +195,7 @@ function creerRangee(libelle, couleurs, nombre, section, premierRang) {
   nom.className = 'nomStructure';
   nom.textContent = libelle;
   if (couleurs) {
-    nom.style.color = couleurs.texte;
+    rangee.style.setProperty('--pleinTuile', couleurs.plein); // carré, nom et tuile en cours
   }
   const total = document.createElement('span');
   total.className = 'totalStructure';
@@ -225,10 +225,9 @@ function remplirRangee(rangee, rangs, section) {
     bouton.setAttribute('aria-label', 'Mesure ' + (position + 1)
       + (section ? ' de ' + nomAffiche(section) : ' hors section') + ', n° ' + (index + 1));
     if (section) {
-      const couleurs = TYPES_SECTION[section.type];
-      bouton.style.setProperty('--fond', couleurs.fond);
-      bouton.style.setProperty('--bord', couleurs.texte);
-      bouton.style.setProperty('--texte', couleurs.texte);
+      const couleurs = couleursTuile(section.type);
+      bouton.style.setProperty('--fondTuile', couleurs.fond);
+      bouton.style.setProperty('--bordTuile', couleurs.bord);
     }
     bouton.addEventListener('click', () => {
       if (editionSectionsActive()) {
@@ -314,7 +313,7 @@ function construireStructure() {
   groupes.forEach((groupe) => {
     const section = groupe.section;
     const rangee = section
-      ? creerRangee(nomAffiche(section), TYPES_SECTION[section.type], groupe.rangs.length, section, groupe.rangs[0])
+      ? creerRangee(nomAffiche(section), couleursTuile(section.type), groupe.rangs.length, section, groupe.rangs[0])
       : creerRangee('—', null, groupe.rangs.length, null, groupe.rangs[0]);
     if (section) {
       rangee.element.dataset.debut = String(section.debut);
@@ -384,7 +383,25 @@ function garderCaseVisible() {
   }
 }
 
+// Grise les tuiles avant le rang en cours, et les rangées entièrement jouées.
+// Ne touche qu'aux tuiles entre l'ancien et le nouveau rang (pas toute la grille à chaque tick).
+function marquerJouees(ancien, nouveau) {
+  const avant = casesStructure[ancien] ? ancien : 0;
+  const apres = casesStructure[nouveau] ? nouveau : 0; // sans position : aucune tuile jouée
+  const rangees = new Set();
+  for (let rang = Math.min(avant, apres); rang <= Math.max(avant, apres); rang++) {
+    if (casesStructure[rang]) {
+      casesStructure[rang].classList.toggle('jouee', rang < apres);
+      rangees.add(rangeesStructure[rang]);
+    }
+  }
+  rangees.forEach((rangee) => {
+    rangee.element.classList.toggle('jouee', rangee.premierRang + rangee.nombre <= apres);
+  });
+}
+
 function marquerMesure(index) {
+  marquerJouees(mesureEnCoursStructure, index);
   const ancienne = casesStructure[mesureEnCoursStructure];
   if (ancienne) {
     ancienne.classList.remove('enCours');
@@ -432,7 +449,7 @@ function majBoutonModifierStructure() {
   boutonModifierStructure.disabled = document.getElementById('boutonSections').disabled;
 }
 
-// Mesures choisies pendant l'édition (`selection` : { debut, fin } ou null) : bord épais bleu
+// Mesures choisies pendant l'édition (`selection` : { debut, fin } ou null) : bord épais ambre
 function marquerSelectionStructure(selection) {
   casesChoisiesStructure.forEach((c) => c.classList.remove('choisie'));
   casesChoisiesStructure = [];

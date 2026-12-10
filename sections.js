@@ -1,21 +1,38 @@
-// Version : Lot R – 10/12/2026
+// Version : Lot S – 10/12/2026
 
 // Sections colorées : modèle, dessin sur la partition, édition, plan du morceau.
 // Utilise l'objet `api` d'alphaTab ; ne connaît pas la bibliothèque (app.js fait le lien).
 // Une section : { debut, fin, type, nom } (index de mesures, 0 = mesure 1, fin incluse).
 
-// Couleurs : fond pâle, texte foncé, bloc du plan
+// Couleurs : fond pâle, texte foncé, bloc du plan (partition) ; `tuile` : couleur pleine pour les fonds sombres
 const TYPES_SECTION = {
-  intro: { libelle: 'Intro', fond: '#e9eaee', texte: '#4b5563', plan: '#9ca3af' },
-  couplet: { libelle: 'Couplet', fond: '#dbeafe', texte: '#1e40af', plan: '#3b82f6' },
-  prerefrain: { libelle: 'Pré-refrain', fond: '#ede9fe', texte: '#5b21b6', plan: '#8b5cf6' },
-  refrain: { libelle: 'Refrain', fond: '#ffe4c7', texte: '#9a3412', plan: '#f97316' },
-  pont: { libelle: 'Pont', fond: '#dcfce7', texte: '#166534', plan: '#22c55e' },
-  solo: { libelle: 'Solo', fond: '#fce7f3', texte: '#9d174d', plan: '#ec4899' },
-  break: { libelle: 'Break', fond: '#fee2e2', texte: '#991b1b', plan: '#dc2626' },
-  outro: { libelle: 'Outro', fond: '#d4d4d8', texte: '#27272a', plan: '#52525b' },
-  autre: { libelle: 'Autre', fond: '#efe4c4', texte: '#6b4e0f', plan: '#a16207' }
+  intro: { libelle: 'Intro', fond: '#e9eaee', texte: '#4b5563', plan: '#9ca3af', tuile: '#8E98AC' },
+  couplet: { libelle: 'Couplet', fond: '#dbeafe', texte: '#1e40af', plan: '#3b82f6', tuile: '#6A97F0' },
+  prerefrain: { libelle: 'Pré-refrain', fond: '#ede9fe', texte: '#5b21b6', plan: '#8b5cf6', tuile: '#A98AE6' },
+  refrain: { libelle: 'Refrain', fond: '#ffe4c7', texte: '#9a3412', plan: '#f97316', tuile: '#F08A4B' },
+  pont: { libelle: 'Pont', fond: '#dcfce7', texte: '#166534', plan: '#22c55e', tuile: '#5DBB7A' },
+  solo: { libelle: 'Solo', fond: '#fce7f3', texte: '#9d174d', plan: '#ec4899', tuile: '#E07BB4' },
+  break: { libelle: 'Break', fond: '#fee2e2', texte: '#991b1b', plan: '#dc2626', tuile: '#E5605A' },
+  outro: { libelle: 'Outro', fond: '#d4d4d8', texte: '#27272a', plan: '#52525b', tuile: '#A1A1AA' },
+  autre: { libelle: 'Autre', fond: '#efe4c4', texte: '#6b4e0f', plan: '#a16207', tuile: '#D1A54A' }
 };
+
+const FOND_SOMBRE = '#101215'; // même valeur que --fond (style.css)
+
+// Mélange de `couleur` sur le fond sombre (`part` de 0 à 1), au format #rrggbb
+function melangerSurFond(couleur, part) {
+  return '#' + [1, 3, 5].map((i) => {
+    const haut = parseInt(couleur.slice(i, i + 2), 16);
+    const bas = parseInt(FOND_SOMBRE.slice(i, i + 2), 16);
+    return Math.round(haut * part + bas * (1 - part)).toString(16).padStart(2, '0');
+  }).join('');
+}
+
+// Couleurs d'une section sur fond sombre (tuiles) : { plein, fond, bord }
+function couleursTuile(type) {
+  const plein = (TYPES_SECTION[type] || TYPES_SECTION.autre).tuile;
+  return { plein: plein, fond: melangerSurFond(plein, 0.22), bord: melangerSurFond(plein, 0.45) };
+}
 
 let listeSections = [];
 let partitionDessinee = false; // vrai quand la partition affichée peut recevoir les sections

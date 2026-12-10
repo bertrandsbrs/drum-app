@@ -1,4 +1,31 @@
-/* Version : Lot R – 10/12/2026 */
+/* Version : Lot S – 10/12/2026 */
+
+/* Thème Ardoise (Lot S) : les couleurs de l'interface passent toutes par ces variables */
+:root {
+  color-scheme: dark;
+  --fond: #101215;
+  --fondBarre: #15181C;
+  --fondRelief: #1C2025;
+  --bord: #23272D;
+  --bordDoux: #2A2F36;
+  --texte: #E7E4DD;
+  --texteDoux: #9AA0AA;
+  --textePasse: #80858E;
+  --accent: #F2B544;
+  --fondAccent: #2A2418;
+  --bordAccent: #4A3C1C;
+  --danger: #EA6A58;
+  /* Tuiles déjà jouées */
+  --fondPasse: #17191C;
+  --bordPasse: #202328;
+  --carrePasse: #3A3E45;
+  /* La partition reste claire */
+  --fondPartition: #ffffff;
+  --textePartition: #1c1c1e;
+  /* Ombres et voiles */
+  --ombre: rgba(0, 0, 0, 0.5);
+  --voile: rgba(0, 0, 0, 0.6);
+}
 
 * {
   box-sizing: border-box;
@@ -15,17 +42,18 @@ body {
   flex-direction: column;
   height: 100dvh;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  color: #1c1c1e;
-  background: #ffffff;
+  color: var(--texte);
+  background: var(--fond);
   overflow: hidden;
+  accent-color: var(--accent);
 }
 
 /* Barre d'outils fixe en haut */
 #barreOutils {
   flex: 0 0 auto;
   padding: 5px 6px;
-  background: #f2f2f7;
-  border-bottom: 1px solid #d1d1d6;
+  background: var(--fondBarre);
+  border-bottom: 1px solid var(--bord);
 }
 
 .ligneOutils {
@@ -74,7 +102,7 @@ body {
 
 .messageBarre {
   max-width: 100%;
-  color: #555555;
+  color: var(--texteDoux);
   font-size: 0.75rem;
   font-style: italic;
 }
@@ -86,31 +114,30 @@ body {
   padding: 0 10px;
   font: inherit;
   font-weight: 600;
-  color: #ffffff;
-  background: #0a63c9;
+  color: var(--fond);
+  background: var(--accent);
   border: none;
   border-radius: 8px;
   cursor: pointer;
 }
 
-#barreOutils button:active,
-.panneau button:active {
-  background: #084f9f;
-}
-
 #barreOutils button:disabled,
 .panneau button:disabled {
-  background: #a9b4c2;
+  background: var(--fondRelief);
   cursor: default;
+  color: var(--textePasse);
 }
 
+/* Éteint : neutre (il faut le sélecteur de la barre pour passer devant le fond ambre des boutons) */
+#barreOutils #boutonMetronome,
 #boutonMetronome {
-  background: #6b7280;
+  background: var(--fondRelief);
+  color: var(--texte);
 }
 
-#boutonMetronome[aria-pressed="true"] {
-  background: #0a8a3c;
-  box-shadow: 0 0 0 3px #b7e4c7;
+#barreOutils #boutonMetronome[aria-pressed="true"] {
+  background: var(--fondAccent);
+  box-shadow: inset 0 0 0 2px var(--accent);
 }
 
 /* Zoom : − pourcentage + (les trois restent groupés à la ligne) */
@@ -121,8 +148,9 @@ body {
 
 /* Bouton baguettes : orange pendant l'écoute du compte */
 #boutonCompte[aria-pressed="true"] {
-  background: #d97706;
-  box-shadow: 0 0 0 3px #fde3b5;
+  background: var(--fondAccent);
+  box-shadow: inset 0 0 0 2px var(--accent);
+  color: var(--accent);
 }
 
 #boutonZoomMoins,
@@ -134,11 +162,12 @@ body {
 
 #boutonZoomValeur {
   min-width: 64px;
-  background: #6b7280;
+  background: var(--fondRelief);
+  color: var(--texte);
 }
 
 #tempoCompte {
-  color: #b45309;
+  color: var(--accent);
   font-weight: 700;
 }
 
@@ -154,8 +183,10 @@ body {
   inset: 0;
   overflow: auto;
   -webkit-overflow-scrolling: touch;
-  background: #ffffff;
+  background: var(--fondPartition);
   touch-action: pan-x pan-y; /* un doigt fait défiler ; le pincement est géré par l'app */
+  color: var(--textePartition);
+  color-scheme: light;
 }
 
 /* Défilement adapté au mode : vertical en mode page, dans les deux sens en ligne horizontale */
@@ -184,8 +215,9 @@ body {
   padding: 24px;
   text-align: center;
   font-size: 1.15rem;
-  color: #555555;
+  color: var(--texteDoux);
   pointer-events: none;
+  background: var(--fond);
 }
 
 #messageAccueil[hidden] {
@@ -208,11 +240,12 @@ body {
   align-items: center;
   gap: 14px;
   padding: 6px 8px 6px 16px;
-  color: #ffffff;
-  background: rgba(28, 28, 30, 0.92);
+  color: var(--texte);
+  background: var(--fondRelief);
   border-radius: 12px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 4px 16px var(--ombre);
   white-space: nowrap;
+  border: 1px solid var(--bordDoux);
 }
 
 #bandeauCompte[hidden] {
@@ -239,12 +272,12 @@ body {
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background: #4b5563;
+  background: var(--bordDoux);
 }
 
 .voyant.allume {
-  background: #f59e0b;
-  box-shadow: 0 0 8px #f59e0b;
+  background: var(--accent);
+  box-shadow: 0 0 8px var(--accent);
 }
 
 #bandeauCompte button {
@@ -253,8 +286,8 @@ body {
   padding: 0 12px;
   font: inherit;
   font-weight: 600;
-  color: #ffffff;
-  background: #6b7280;
+  color: var(--texte);
+  background: var(--bordDoux);
   border: none;
   border-radius: 8px;
   cursor: pointer;
@@ -270,10 +303,10 @@ body {
   max-height: calc(100% - 16px);
   overflow: auto;
   padding: 12px;
-  background: #ffffff;
-  border: 1px solid #c7c7cc;
+  background: var(--fondBarre);
+  border: 1px solid var(--bord);
   border-radius: 10px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+  box-shadow: 0 4px 16px var(--ombre);
 }
 
 .panneau[hidden] {
@@ -297,7 +330,7 @@ body {
   justify-content: space-between;
   gap: 12px;
   min-height: 44px;
-  border-bottom: 1px solid #ececf0;
+  border-bottom: 1px solid var(--bord);
 }
 
 .lignePiste input {
@@ -339,7 +372,7 @@ body {
   z-index: 1500;
   overflow: auto;
   padding: 12px;
-  background: #ffffff;
+  background: var(--fond);
 }
 
 #ecranBibliotheque[hidden] {
@@ -362,7 +395,7 @@ body {
 #bibliothequeVide {
   margin: 24px 0;
   text-align: center;
-  color: #555555;
+  color: var(--texteDoux);
   font-size: 1.05rem;
 }
 
@@ -385,15 +418,11 @@ body {
   padding: 0 12px;
   font: inherit;
   font-weight: 600;
-  color: #ffffff;
-  background: #0a63c9;
+  color: var(--fond);
+  background: var(--accent);
   border: none;
   border-radius: 8px;
   cursor: pointer;
-}
-
-#ecranBibliotheque button:active {
-  background: #084f9f;
 }
 
 #ecranBibliotheque .ouvrirMorceau {
@@ -405,12 +434,8 @@ body {
   align-items: flex-start;
   justify-content: center;
   text-align: left;
-  color: #1c1c1e;
-  background: #f2f2f7;
-}
-
-#ecranBibliotheque .ouvrirMorceau:active {
-  background: #e0e0e8;
+  color: var(--texte);
+  background: var(--fondRelief);
 }
 
 .ouvrirMorceau .titreMorceauListe,
@@ -424,16 +449,18 @@ body {
 .ouvrirMorceau .artisteMorceauListe {
   font-size: 0.9rem;
   font-weight: 400;
-  color: #555555;
+  color: var(--texteDoux);
 }
 
 #ecranBibliotheque .supprimerMorceau,
 #ecranBibliotheque .refuserSuppression {
-  background: #6b7280;
+  background: var(--fondRelief);
+  color: var(--texte);
 }
 
 #ecranBibliotheque .confirmerSuppression {
-  background: #c62828;
+  background: var(--danger);
+  color: var(--fond);
 }
 
 .questionSuppression {
@@ -456,8 +483,8 @@ body {
 }
 
 .voyant.allume.depart {
-  background: #22c55e;
-  box-shadow: 0 0 10px #22c55e;
+  background: var(--texte);
+  box-shadow: 0 0 10px var(--texte);
 }
 
 #bandeauCompte {
@@ -479,9 +506,10 @@ body {
   padding: 12px 16px;
   text-align: center;
   font-weight: 600;
-  color: #ffffff;
-  background: rgba(28, 28, 30, 0.94);
+  color: var(--texte);
+  background: var(--fondRelief);
   border-radius: 10px;
+  border: 1px solid var(--bordDoux);
 }
 
 #ecranCalibrage button {
@@ -490,8 +518,8 @@ body {
   padding: 0 14px;
   font: inherit;
   font-weight: 600;
-  color: #ffffff;
-  background: #0a63c9;
+  color: var(--fond);
+  background: var(--accent);
   border: none;
   border-radius: 8px;
   cursor: pointer;
@@ -504,7 +532,7 @@ body {
   overflow: auto;
   padding: 16px;
   text-align: center;
-  background: #ffffff;
+  background: var(--fond);
 }
 
 #ecranCalibrage[hidden] {
@@ -520,7 +548,8 @@ body {
 }
 
 #ecranCalibrage button:disabled {
-  background: #a9b4c2;
+  background: var(--fondRelief);
+  color: var(--textePasse);
 }
 
 #etatCalibrage {
@@ -547,14 +576,14 @@ body {
   position: relative;
   height: 18px;
   overflow: hidden;
-  background: #e5e7eb;
+  background: var(--fondRelief);
   border-radius: 6px;
 }
 
 #niveauVumetre {
   width: 0;
   height: 100%;
-  background: #0a8a3c;
+  background: var(--accent);
 }
 
 #seuilVumetre {
@@ -562,13 +591,13 @@ body {
   top: 0;
   bottom: 0;
   width: 3px;
-  background: #c62828;
+  background: var(--danger);
 }
 
 .aide {
   margin: 8px 0;
   font-size: 0.9rem;
-  color: #555555;
+  color: var(--texteDoux);
 }
 
 #boutonRelancerMicro[hidden] {
@@ -620,7 +649,8 @@ body {
 }
 
 .panneau #boutonTempoOrigine {
-  background: #b45309;
+  background: var(--fondAccent);
+  color: var(--accent);
 }
 
 /* ---------- Lecture en plein écran (Lot G) ---------- */
@@ -655,9 +685,10 @@ body.pleinEcran:not(.barreVisible) #barreOutils {
   max-width: calc(100% - 16px);
   padding: 4px 14px 4px 4px;
   white-space: nowrap;
-  color: #ffffff;
-  background: rgba(28, 28, 30, 0.88);
+  color: var(--texte);
+  background: var(--fondBarre);
   border-radius: 30px;
+  border: 1px solid var(--bord);
 }
 
 #pastilleLecture button {
@@ -668,8 +699,8 @@ body.pleinEcran:not(.barreVisible) #barreOutils {
   align-items: center;
   justify-content: center;
   padding: 0;
-  color: #ffffff;
-  background: #0a63c9;
+  color: var(--fond);
+  background: var(--accent);
   border: none;
   border-radius: 50%;
   cursor: pointer;
@@ -791,7 +822,7 @@ button.blocPlan {
 }
 
 .blocPlan.vide {
-  --couleur: #eceef2;
+  --couleur: var(--bordDoux);
   pointer-events: none;
 }
 
@@ -801,8 +832,8 @@ button.blocPlan {
   width: 3px;
   height: 14px;
   margin-left: -1px;
-  background: #111111;
-  box-shadow: 0 0 0 1px #ffffff;
+  background: var(--texte);
+  box-shadow: 0 0 0 1px var(--fond);
 }
 
 /* Bandeau d'édition : au-dessus de la partition, sans la recouvrir */
@@ -813,8 +844,8 @@ button.blocPlan {
   justify-content: space-between;
   gap: 8px;
   padding: 4px 6px 4px 10px;
-  color: #ffffff;
-  background: #1c1c1e;
+  color: var(--texte);
+  background: var(--fondRelief);
   font-size: 0.9rem;
   font-weight: 600;
 }
@@ -830,8 +861,8 @@ button.blocPlan {
   padding: 0 10px;
   font: inherit;
   font-weight: 600;
-  color: #ffffff;
-  background: #0a63c9;
+  color: var(--fond);
+  background: var(--accent);
   border: none;
   border-radius: 8px;
   cursor: pointer;
@@ -855,10 +886,10 @@ button.blocPlan {
   max-height: calc(100% - 12px);
   overflow: auto;
   padding: 10px;
-  background: #ffffff;
-  border: 1px solid #c7c7cc;
+  background: var(--fondBarre);
+  border: 1px solid var(--bord);
   border-radius: 12px;
-  box-shadow: 0 -2px 16px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 -2px 16px var(--ombre);
 }
 
 #feuilleSection[hidden],
@@ -890,7 +921,7 @@ button.blocPlan {
 }
 
 #feuilleSection .boutonType.actuel {
-  outline: 3px solid #111111;
+  outline: 3px solid var(--texte);
 }
 
 .saisieAutre {
@@ -905,6 +936,10 @@ button.blocPlan {
   min-height: 44px;
   padding: 0 8px;
   font: inherit;
+  color: var(--texte);
+  background: var(--fond);
+  border: 1px solid var(--bordDoux);
+  border-radius: 8px;
 }
 
 .actionsFeuille {
@@ -913,11 +948,13 @@ button.blocPlan {
 }
 
 #feuilleSection .boutonSimple.gris {
-  background: #6b7280;
+  background: var(--fondRelief);
+  color: var(--texte);
 }
 
 #feuilleSection .boutonSimple.rouge {
-  background: #c62828;
+  background: var(--danger);
+  color: var(--fond);
 }
 
 /* ---------- Piste affichée et notation (Lot I) ---------- */
@@ -938,8 +975,8 @@ button.blocPlan {
   gap: 8px;
   text-align: left;
   overflow-wrap: anywhere;
-  color: #1c1c1e;
-  background: #f2f2f7;
+  color: var(--texte);
+  background: var(--fondRelief);
 }
 
 .panneau .choixPiste svg {
@@ -948,8 +985,8 @@ button.blocPlan {
 
 /* Piste en cours : cochée */
 .panneau .choixPiste[aria-pressed="true"] {
-  color: #ffffff;
-  background: #0a63c9;
+  color: var(--fond);
+  background: var(--accent);
 }
 
 .panneau .choixPiste[aria-pressed="true"]::after {
@@ -966,17 +1003,17 @@ button.blocPlan {
 }
 
 .panneau #choixNotation button {
-  color: #1c1c1e;
-  background: #f2f2f7;
+  color: var(--texte);
+  background: var(--fondRelief);
 }
 
 .panneau #choixNotation button[aria-pressed="true"] {
-  color: #ffffff;
-  background: #0a63c9;
+  color: var(--fond);
+  background: var(--accent);
 }
 
 .panneau #choixNotation button:disabled {
-  color: #a0a0a8;
+  color: var(--textePasse);
 }
 
 /* ---------- Vue Structure (Lot J) ---------- */
@@ -999,7 +1036,7 @@ body.vueStructure #planMorceau {
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   padding: 8px 6px 90px; /* place libre pour la pastille de lecture */
-  background: #ffffff;
+  background: var(--fond);
 }
 
 #vueStructure[hidden] {
@@ -1014,7 +1051,7 @@ body.vueStructure #planMorceau {
 
 .resumeStructure {
   margin: 2px 4px 8px;
-  color: #4b5563;
+  color: var(--texteDoux);
   font-size: 0.8rem;
 }
 
@@ -1029,8 +1066,8 @@ body.vueStructure #planMorceau {
 }
 
 .rangeeStructure.enCours {
-  border-color: #6b7280;
-  background: #f5f5f8;
+  border-color: transparent;
+  background: var(--fondBarre);
 }
 
 .enteteStructure {
@@ -1042,20 +1079,38 @@ body.vueStructure #planMorceau {
 
 .nomStructure {
   font-size: 14px;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1.2;
   overflow-wrap: anywhere;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--pleinTuile, var(--texteDoux));
 }
 
 .totalStructure {
   flex: 0 0 auto;
-  color: #4b5563;
+  color: var(--texteDoux);
   font-size: 12px;
   white-space: nowrap;
 }
 
-.rangeeStructure.enCours .nomStructure {
-  font-weight: 800;
+/* Petit carré de la couleur de la section devant son nom */
+.rangeeStructure:not(.horsSection) .nomStructure::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  background: var(--pleinTuile);
+  border-radius: 2px;
+}
+
+.rangeeStructure.jouee .nomStructure {
+  color: var(--textePasse);
+}
+
+.rangeeStructure.jouee .nomStructure::before {
+  background: var(--carrePasse);
 }
 
 /* Deux groupes de 4 côte à côte : les groupes s'alignent en colonnes d'une section à l'autre */
@@ -1080,9 +1135,9 @@ body.vueStructure #planMorceau {
   font: inherit;
   font-size: 15px;
   font-weight: 600;
-  color: var(--texte, #6b7280);
-  background: var(--fond, #e5e7eb);
-  border: 1px solid var(--bord, #9ca3af);
+  color: var(--texte);
+  background: var(--fondTuile, var(--fondRelief));
+  border: 1px solid var(--bordTuile, var(--bord));
   border-radius: 5px;
   cursor: pointer;
 }
@@ -1092,14 +1147,23 @@ body.vueStructure #planMorceau {
   height: 30px;
   font-size: 12px;
   font-weight: 400;
+  color: var(--texteDoux);
 }
 
-/* Mesure en cours : jaune par-dessus la couleur de la section, bord foncé */
-.caseStructure.enCours {
-  color: #1c1c1e;
-  font-weight: 800;
-  background: #FFF3A0;
-  border: 2px solid #1c1c1e;
+/* Mesures déjà jouées : grisées */
+.rangeeStructure .caseStructure.jouee {
+  color: var(--textePasse);
+  background: var(--fondPasse);
+  border-color: var(--bordPasse);
+}
+
+/* Mesure en cours : pleine, de la couleur de la section, avec un anneau ambre */
+.rangeeStructure .caseStructure.enCours {
+  color: var(--fond);
+  font-weight: 700;
+  background: var(--pleinTuile, var(--texteDoux));
+  border: 1px solid transparent;
+  box-shadow: 0 0 0 2px var(--fond), 0 0 0 4px var(--accent);
 }
 
 /* Barre d'avancée dans la mesure en cours (--avancee : 0 à 1, posée par structure.js) */
@@ -1110,7 +1174,7 @@ body.vueStructure #planMorceau {
   bottom: 3px;
   width: calc((100% - 8px) * var(--avancee, 0));
   height: 4px;
-  background: #1c1c1e;
+  background: var(--fond);
   border-radius: 2px;
   pointer-events: none;
 }
@@ -1130,14 +1194,10 @@ body.vueStructure #planMorceau {
   cursor: pointer;
 }
 
-.enteteBouton:active {
-  background: rgba(0, 0, 0, 0.06);
-}
-
-/* Mesures choisies pendant l'édition des sections : bord épais bleu, fond inchangé */
-.caseStructure.choisie {
-  border-color: #0a63c9;
-  box-shadow: inset 0 0 0 2px #0a63c9;
+/* Mesures choisies pendant l'édition des sections : bord épais ambre, fond inchangé */
+.rangeeStructure .caseStructure.choisie {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 2px var(--accent);
 }
 
 /* Bouton en bas de la grille */
@@ -1149,8 +1209,8 @@ body.vueStructure #planMorceau {
   padding: 0 10px;
   font: inherit;
   font-weight: 600;
-  color: #ffffff;
-  background: #0a63c9;
+  color: var(--fond);
+  background: var(--accent);
   border: none;
   border-radius: 8px;
   cursor: pointer;
@@ -1179,8 +1239,15 @@ body.vueStructure #planMorceau {
     padding-top: 0;
   }
 
+  /* Noms en majuscules : le total passe dessous plutôt que de couper le nom dans la colonne de 120 px */
   .enteteBouton {
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
+    align-content: center;
+  }
+
+  .nomStructure {
+    font-size: 13px;
+    letter-spacing: 0.02em;
   }
 
   .casesStructure {
@@ -1190,16 +1257,17 @@ body.vueStructure #planMorceau {
 
 .aideStructure {
   margin: 12px 4px;
-  color: #555555;
+  color: var(--texteDoux);
   font-size: 0.95rem;
 }
 
 /* ---------- Playlists (Lot K) ---------- */
 
 #ecranBibliotheque .ajouterPlaylist {
-  background: #0a8a3c;
+  background: var(--fondRelief);
   font-size: 1.4rem;
   line-height: 1;
+  color: var(--texte);
 }
 
 .ecranListe {
@@ -1208,7 +1276,7 @@ body.vueStructure #planMorceau {
   z-index: 1500;
   overflow: auto;
   padding: 12px;
-  background: #ffffff;
+  background: var(--fond);
 }
 
 .ecranListe[hidden] {
@@ -1222,26 +1290,23 @@ body.vueStructure #planMorceau {
   padding: 0 12px;
   font: inherit;
   font-weight: 600;
-  color: #ffffff;
-  background: #0a63c9;
+  color: var(--fond);
+  background: var(--accent);
   border: none;
   border-radius: 8px;
   cursor: pointer;
 }
 
-.ecranListe button:active,
-#feuillePlaylists button:active {
-  background: #084f9f;
-}
-
 .ecranListe button.gris,
 #feuillePlaylists button.gris {
-  background: #6b7280;
+  background: var(--fondRelief);
+  color: var(--texte);
 }
 
 .ecranListe button.rouge,
 #feuillePlaylists button.rouge {
-  background: #c62828;
+  background: var(--danger);
+  color: var(--fond);
 }
 
 .ecranListe button.plein {
@@ -1264,7 +1329,7 @@ body.vueStructure #planMorceau {
 .videPl {
   margin: 24px 0;
   text-align: center;
-  color: #555555;
+  color: var(--texteDoux);
   font-size: 1.05rem;
 }
 
@@ -1286,12 +1351,8 @@ body.vueStructure #planMorceau {
   align-items: flex-start;
   justify-content: center;
   text-align: left;
-  color: #1c1c1e;
-  background: #f2f2f7;
-}
-
-.ecranListe .ouvrirPl:active {
-  background: #e0e0e8;
+  color: var(--texte);
+  background: var(--fondRelief);
 }
 
 .nomPl {
@@ -1304,7 +1365,7 @@ body.vueStructure #planMorceau {
 .sousPl {
   font-size: 0.9rem;
   font-weight: 400;
-  color: #555555;
+  color: var(--texteDoux);
 }
 
 .actionsPl {
@@ -1332,7 +1393,7 @@ body.vueStructure #planMorceau {
   gap: 8px;
   margin: 10px 0;
   padding: 10px;
-  background: #f2f2f7;
+  background: var(--fondRelief);
   border-radius: 10px;
 }
 
@@ -1349,15 +1410,16 @@ body.vueStructure #planMorceau {
   padding: 0 10px;
   font: inherit;
   font-weight: 400;
-  border: 1px solid #b0b4bc;
+  border: 1px solid var(--bordDoux);
   border-radius: 8px;
-  background: #ffffff;
+  background: var(--fond);
+  color: var(--texte);
 }
 
 .erreurPl {
   margin: 0;
   min-height: 0;
-  color: #c62828;
+  color: var(--danger);
   font-size: 0.9rem;
 }
 
@@ -1390,8 +1452,8 @@ body.vueStructure #planMorceau {
   align-items: flex-start;
   justify-content: center;
   text-align: left;
-  color: #1c1c1e;
-  background: #f2f2f7;
+  color: var(--texte);
+  background: var(--fondRelief);
   font-size: 1.15rem;
 }
 
@@ -1405,7 +1467,7 @@ body.vueStructure #planMorceau {
 .titrePlaylist small {
   font-size: 0.85rem;
   font-weight: 400;
-  color: #555555;
+  color: var(--texteDoux);
 }
 
 .elementPl {
@@ -1416,21 +1478,21 @@ body.vueStructure #planMorceau {
   min-height: 56px;
   margin-bottom: 6px;
   padding: 4px 4px 4px 8px;
-  background: #f2f2f7;
+  background: var(--fondRelief);
   border-radius: 8px;
 }
 
 .elementPl.enGlissement {
   z-index: 3;
-  background: #dbeafe;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+  background: var(--fondAccent);
+  box-shadow: 0 4px 14px var(--ombre);
 }
 
 .numeroPl {
   flex: 0 0 24px;
   text-align: right;
   font-weight: 700;
-  color: #555555;
+  color: var(--texteDoux);
 }
 
 .corpsElementPl {
@@ -1448,19 +1510,19 @@ body.vueStructure #planMorceau {
 }
 
 .corpsElementPl small {
-  color: #8a5a00;
+  color: var(--accent);
 }
 
 /* Séparateur : bande pleine largeur, petites capitales, sans numéro */
 .elementPl.separateur {
-  background: #374151;
+  background: var(--bordDoux);
 }
 
 .nomSeparateur {
   flex: 1 1 0;
   min-width: 0;
   padding-left: 4px;
-  color: #ffffff;
+  color: var(--texte);
   font-variant: small-caps;
   font-weight: 700;
   letter-spacing: 0.06em;
@@ -1479,8 +1541,8 @@ body.vueStructure #planMorceau {
   bottom: -12px;
   margin: 0 -12px -12px;
   padding: 8px 12px 12px;
-  background: #ffffff;
-  border-top: 1px solid #d1d1d6;
+  background: var(--fond);
+  border-top: 1px solid var(--bord);
 }
 
 /* Feuille du bas : choix et ajouts */
@@ -1488,7 +1550,7 @@ body.vueStructure #planMorceau {
   position: absolute;
   inset: 0;
   z-index: 1650;
-  background: rgba(0, 0, 0, 0.35);
+  background: var(--voile);
 }
 
 #feuillePlaylists {
@@ -1500,9 +1562,9 @@ body.vueStructure #planMorceau {
   max-height: 85%;
   overflow: auto;
   padding: 12px;
-  background: #ffffff;
+  background: var(--fondBarre);
   border-radius: 14px 14px 0 0;
-  box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.25);
+  box-shadow: 0 -4px 16px var(--ombre);
 }
 
 #voileFeuillePlaylist[hidden],
@@ -1534,20 +1596,20 @@ body.vueStructure #planMorceau {
   align-items: flex-start;
   justify-content: center;
   text-align: left;
-  color: #1c1c1e !important;
-  background: #f2f2f7 !important;
+  color: var(--texte) !important;
+  background: var(--fondRelief) !important;
 }
 
 .choixPl button small {
   font-size: 0.85rem;
   font-weight: 400;
-  color: #555555;
+  color: var(--texteDoux);
 }
 
 .etatFeuillePl {
   margin: 0;
   min-height: 1.2em;
-  color: #0a8a3c;
+  color: var(--accent);
   font-weight: 600;
 }
 
@@ -1564,8 +1626,8 @@ body.vueStructure #planMorceau {
   align-items: center;
   gap: 6px;
   padding: 4px 6px;
-  background: #e3ebfa;
-  border-bottom: 1px solid #b9c8e6;
+  background: var(--fondBarre);
+  border-bottom: 1px solid var(--bord);
 }
 
 #bandeauPlaylist[hidden] {
@@ -1583,20 +1645,17 @@ body.pleinEcran:not(.barreVisible) #bandeauPlaylist {
   padding: 0;
   font: inherit;
   font-size: 1.6rem;
-  color: #ffffff;
-  background: #0a63c9;
+  color: var(--fond);
+  background: var(--accent);
   border: none;
   border-radius: 10px;
   cursor: pointer;
 }
 
-#bandeauPlaylist > button:active {
-  background: #084f9f;
-}
-
 #bandeauPlaylist > button:disabled {
-  background: #a9b4c2;
+  background: var(--fondRelief);
   cursor: default;
+  color: var(--textePasse);
 }
 
 .centrePlaylist {
@@ -1626,7 +1685,7 @@ body.pleinEcran:not(.barreVisible) #bandeauPlaylist {
 #positionBandeauPlaylist {
   flex: 0 0 auto;
   font-weight: 600;
-  color: #333333;
+  color: var(--texte);
 }
 
 .lignePlaylist button {
@@ -1636,8 +1695,8 @@ body.pleinEcran:not(.barreVisible) #bandeauPlaylist {
   padding: 0;
   font: inherit;
   font-weight: 700;
-  color: #ffffff;
-  background: #6b7280;
+  color: var(--texte);
+  background: var(--fondRelief);
   border: none;
   border-radius: 8px;
   cursor: pointer;
@@ -1649,7 +1708,7 @@ body.pleinEcran:not(.barreVisible) #bandeauPlaylist {
   white-space: nowrap;
   text-overflow: ellipsis;
   font-size: 0.85rem;
-  color: #444444;
+  color: var(--texteDoux);
 }
 
 /* Écran « titre sans tablature » : très gros titre au centre */
@@ -1663,7 +1722,7 @@ body.pleinEcran:not(.barreVisible) #bandeauPlaylist {
   justify-content: center;
   padding: 16px;
   text-align: center;
-  background: #ffffff;
+  background: var(--fond);
 }
 
 #ecranTitreSeul[hidden] {
@@ -1682,7 +1741,7 @@ body.pleinEcran:not(.barreVisible) #bandeauPlaylist {
 .pasTablature {
   margin: 12px 0 0;
   font-size: 1.1rem;
-  color: #666666;
+  color: var(--texteDoux);
 }
 
 /* Encadré « Reprendre » sur la bibliothèque */
@@ -1693,8 +1752,8 @@ body.pleinEcran:not(.barreVisible) #bandeauPlaylist {
   margin: 0 0 12px;
   padding: 10px;
   font-weight: 600;
-  background: #fff3d6;
-  border: 1px solid #e6c36a;
+  background: var(--fondAccent);
+  border: 1px solid var(--bordAccent);
   border-radius: 10px;
 }
 
@@ -1707,7 +1766,8 @@ body.pleinEcran:not(.barreVisible) #bandeauPlaylist {
 }
 
 #ecranBibliotheque #boutonNonReprise {
-  background: #6b7280;
+  background: var(--fondRelief);
+  color: var(--texte);
 }
 
 /* Écran d'une playlist : Jouer / Tout décocher, coches, éléments joués */
@@ -1719,13 +1779,13 @@ body.pleinEcran:not(.barreVisible) #bandeauPlaylist {
   flex: 0 0 auto;
   padding: 0 !important;
   font-size: 1.4rem;
-  background: #ffffff !important;
-  color: #0a8a3c !important;
-  border: 2px solid #9ca3af !important;
+  background: var(--fondRelief) !important;
+  color: var(--accent) !important;
+  border: 2px solid var(--bordDoux) !important;
 }
 
 .cochePl.cochee {
-  border-color: #0a8a3c !important;
+  border-color: var(--accent) !important;
 }
 
 .elementPl.joue {
@@ -1757,13 +1817,13 @@ body.pleinEcran:not(.barreVisible) #bandeauPlaylist {
 
 .panneau #choixDecompte button {
   padding: 0 4px;
-  color: #1c1c1e;
-  background: #f2f2f7;
+  color: var(--texte);
+  background: var(--fondRelief);
 }
 
 .panneau #choixDecompte button[aria-pressed="true"] {
-  color: #ffffff;
-  background: #0a63c9;
+  color: var(--fond);
+  background: var(--accent);
 }
 
 /* « 75 % » dans la barre : toute la zone d'infos (44 px de haut) sert de bouton */
@@ -1776,7 +1836,7 @@ body.pleinEcran:not(.barreVisible) #bandeauPlaylist {
   min-height: 0;
   padding: 0 4px;
   font-weight: 700;
-  color: #6d28d9;
+  color: var(--accent);
   background: none;
 }
 
@@ -1797,8 +1857,8 @@ body.pleinEcran:not(.barreVisible) #bandeauPlaylist {
   justify-content: space-between;
   gap: 8px;
   padding: 2px 6px 2px 10px;
-  color: #ffffff;
-  background: #5b21b6;
+  color: var(--accent);
+  background: var(--fondAccent);
   font-size: 0.9rem;
   font-weight: 600;
 }
@@ -1813,8 +1873,8 @@ body.pleinEcran:not(.barreVisible) #bandeauPlaylist {
   height: 44px;
   font: inherit;
   font-size: 1.1rem;
-  color: #ffffff;
-  background: rgba(255, 255, 255, 0.18);
+  color: var(--texte);
+  background: var(--fondRelief);
   border: none;
   border-radius: 8px;
   cursor: pointer;
@@ -1831,12 +1891,12 @@ body.pleinEcran:not(.barreVisible) #bandeauPlaylist {
 
 /* Tuiles de la boucle : contour en pointillé (la case jaune reste visible) ; début choisi : contour épais */
 .caseStructure.dansBoucle {
-  outline: 2px dashed #5b21b6;
+  outline: 2px dashed var(--accent);
   outline-offset: 0;
 }
 
 .caseStructure.debutBoucle {
-  outline: 4px solid #5b21b6;
+  outline: 4px solid var(--accent);
   outline-offset: -1px;
 }
 
@@ -1858,9 +1918,9 @@ body.pleinEcran:not(.barreVisible) #bandeauPlaylist {
   font-size: 0.9rem;
   line-height: 1.3;
   text-align: left;
-  color: #1c1c1e;
-  background: #f3f4f6;
-  border: 1px solid #d1d5db;
+  color: var(--texte);
+  background: var(--fondRelief);
+  border: 1px solid var(--bord);
   border-radius: 8px;
 }
 
@@ -1878,7 +1938,7 @@ body.pleinEcran:not(.barreVisible) #bandeauPlaylist {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  color: #4b5563;
+  color: var(--texteDoux);
 }
 
 #feuillePlaylists textarea {
@@ -1886,8 +1946,10 @@ body.pleinEcran:not(.barreVisible) #bandeauPlaylist {
   padding: 8px;
   font: inherit;
   resize: none;
-  border: 1px solid #9ca3af;
+  border: 1px solid var(--bordDoux);
   border-radius: 8px;
+  color: var(--texte);
+  background: var(--fond);
 }
 
 /* Lot R : barre resserrée sur écran étroit, pour que « Cplt 2 · 3/8 » tienne en entier (boutons toujours à 44 px) */
@@ -1903,5 +1965,41 @@ body.pleinEcran:not(.barreVisible) #bandeauPlaylist {
 
   #zoneInfos {
     font-size: 0.8rem;
+  }
+}
+
+/* Lot S : « Nouvelle version disponible » (styles écrits par app.js, remplacés ici) */
+#bandeauMiseAJour {
+  color: var(--texte) !important;
+  background: var(--fondRelief) !important;
+  border-top: 1px solid var(--bordDoux);
+}
+
+#bandeauMiseAJour button {
+  color: var(--fond) !important;
+  background: var(--accent) !important;
+}
+
+/* ---------- Retour visuel au toucher (Lot S) ---------- */
+
+button {
+  -webkit-tap-highlight-color: transparent;
+  transition: filter 80ms, transform 80ms;
+}
+
+button:not(:disabled):active {
+  filter: brightness(1.2);
+}
+
+.caseStructure:active,
+.enteteBouton:active {
+  filter: brightness(1.2);
+  transform: scale(0.97);
+}
+
+/* Survol : à la souris seulement (pas d'état collé après un toucher) */
+@media (hover: hover) {
+  button:not(:disabled):hover {
+    filter: brightness(1.1);
   }
 }
