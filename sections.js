@@ -1,4 +1,4 @@
-// Version : Correctif 50 – 09/12/2026
+// Version : Lot R – 10/12/2026
 
 // Sections colorées : modèle, dessin sur la partition, édition, plan du morceau.
 // Utilise l'objet `api` d'alphaTab ; ne connaît pas la bibliothèque (app.js fait le lien).
@@ -66,6 +66,18 @@ function nomAffiche(section) {
     return libelle;
   }
   return libelle + ' ' + (memeType.findIndex((s) => s.debut === section.debut) + 1);
+}
+
+// Noms courts pour la barre étroite (« Cplt 2 »), même numérotation que nomAffiche
+const NOMS_ABREGES = { intro: 'Intro', couplet: 'Cplt', prerefrain: 'PréRef', refrain: 'Ref', pont: 'Pont', solo: 'Solo', break: 'Break', outro: 'Outro' };
+
+function nomAbrege(section) {
+  if (section.type === 'autre') {
+    const nom = section.nom || TYPES_SECTION.autre.libelle;
+    return nom.length <= 6 ? nom : nom.slice(0, 5) + '.';
+  }
+  // Le numéro éventuel est ce que nomAffiche ajoute après le libellé
+  return NOMS_ABREGES[section.type] + nomAffiche(section).slice(TYPES_SECTION[section.type].libelle.length);
 }
 
 function sectionEnConflit(debut, fin) {
@@ -215,17 +227,23 @@ function dessinerPlan() {
   ajouterVide(total - suivante);
 }
 
-// `index` : mesure en cours ; `fraction` : avancement dans cette mesure (0 à 1)
-function majPositionSections(index, fraction) {
+// `index` : mesure en cours ; `fraction` : avancement dans cette mesure (0 à 1) ;
+// `suite` (facultatif) : ce qui vient ensuite, { section, dans }, { boucle: true, dans } ou null ;
+// absent = prochaine section dans l'ordre écrit
+function majPositionSections(index, fraction, suite) {
   dernierePosition = { index: index, fraction: fraction };
   const total = api.score ? api.score.masterBars.length : 0;
   if (total > 0) {
     document.getElementById('reperePlan').style.left = (Math.min(1, (index + fraction) / total) * 100) + '%';
   }
-  const suite = partitionDessinee ? prochaineSection(index) : null;
+  let prochaine = null;
+  if (partitionDessinee) {
+    prochaine = suite !== undefined ? suite : prochaineSection(index);
+  }
   let texte = '';
-  if (suite) {
-    texte = '→ ' + nomAffiche(suite.section) + (suite.dans > 1 ? ' dans ' + suite.dans : '');
+  if (prochaine) {
+    texte = (prochaine.boucle ? '🔁' : '→ ' + nomAffiche(prochaine.section))
+      + (prochaine.dans > 1 ? ' dans ' + prochaine.dans : '');
   }
   const infos = document.getElementById('infosSection');
   if (infos.textContent !== texte) {

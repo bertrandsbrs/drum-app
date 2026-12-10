@@ -1,11 +1,11 @@
-// Version : Lot Q – 10/12/2026
+// Version : Lot R – 10/12/2026
 
 // Bibliothèque des morceaux importés : IndexedDB, base « drumapp », magasin « morceaux ».
 // Champs d'un morceau (dans l'ordre) : id, titre, artiste, nomFichier, dateImport (ISO), fichier (ArrayBuffer),
 // sections (tableau, absent = aucune section), piste (index dans le fichier, absent = batterie, sinon 1re piste),
 // notation ('fichier' | 'partition' | 'tablature' | 'lesdeux', absent = 'fichier'),
 // vue ('structure' | 'partition', Lot M ; absent = 'structure' si le morceau a des sections, sinon 'partition'),
-// zoom (50 à 300 par 10) et modeAffichage ('page' | 'horizontal'), Lot P ; absents = dernier réglage utilisé,
+// zoom (30 à 300 par 10) et modeAffichage ('page' | 'horizontal'), Lot P ; absents = dernier réglage utilisé,
 // note (texte de 200 caractères au plus, Lot Q ; absent ou '' = pas de note).
 // Depuis le Lot K (base version 2), un second magasin « playlists » garde les playlists (voir plus bas).
 

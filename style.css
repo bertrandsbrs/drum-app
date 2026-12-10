@@ -1,4 +1,4 @@
-/* Version : Lot Q – 10/12/2026 */
+/* Version : Lot R – 10/12/2026 */
 
 * {
   box-sizing: border-box;
@@ -1888,4 +1888,20 @@ body.pleinEcran:not(.barreVisible) #bandeauPlaylist {
   resize: none;
   border: 1px solid #9ca3af;
   border-radius: 8px;
+}
+
+/* Lot R : barre resserrée sur écran étroit, pour que « Cplt 2 · 3/8 » tienne en entier (boutons toujours à 44 px) */
+@media (max-width: 599px) {
+  #barreOutils {
+    padding-left: 3px;
+    padding-right: 3px;
+  }
+
+  .ligneOutils {
+    gap: 2px;
+  }
+
+  #zoneInfos {
+    font-size: 0.8rem;
+  }
 }

@@ -1,4 +1,4 @@
-// Version : Lot Q – 10/12/2026
+// Version : Lot R – 10/12/2026
 
 let api = null;
 let nomFichierCourant = '';
@@ -13,7 +13,7 @@ let recalageApresPiste = false; // vrai : après le rendu, on ramène l'écran s
 let lecteurPret = false; // vrai quand le son et le morceau sont prêts à jouer
 let pisteBatterieCourante = null;
 let nombreMesures = 0;
-let zoomActuel = 100; // en pourcentage (50 à 300)
+let zoomActuel = 100; // en pourcentage (30 à 300)
 let modeAffichageActuel = 'page'; // 'page' (vertical) ou 'horizontal'
 let lectureEnCours = false; // vrai pendant la lecture (pas en pause ni à l'arrêt)
 
@@ -188,7 +188,7 @@ function surPositionsMesuresPretes() {
   controlerAjustement();
   if (partitionAffichee) {
     dessinerSections();
-    majSuivantPlaylist(dernierePosition.index);
+    rafraichirPastilleSuivant();
     construireStructure(); // fin de chargement, de changement de piste ou de zoom : grille à jour
     if (vueAOuvrir) {
       // Première mise en page du morceau : on ouvre sur la vue mémorisée (une seule fois)
@@ -247,6 +247,7 @@ function chargerMorceau(arrayBuffer, nomFichier) {
   retirerBoucle();
   retablirTempoOrigine();
   quitterEditionSections();
+  rangPosition = -1;
   afficherStructure(false); // un nouveau morceau s'ouvre toujours sur la partition
   majPositionStructure(0);
   definirSections([]);
@@ -316,6 +317,7 @@ function surLecteurPret() {
   majBoutonsLecture();
   if (partitionAffichee) {
     construireStructure(); // la table des temps (reprises) est sûrement prête : la grille suit l'ordre joué
+    rafraichirPastilleSuivant();
   }
 }
 
@@ -359,7 +361,7 @@ function afficherRetourStop() {
   const mesure = rang > 0 ? listeMesuresJouees()[rang] : null;
   const index = mesure ? mesure.index : 0;
   afficherPositionMesure(index + 1, mesure ? rang : undefined);
-  majPositionSections(index, 0);
+  majSectionsAuRang(index, 0, rang);
   if (mesure) {
     majPositionStructureAuRang(rang);
   } else {
@@ -474,6 +476,38 @@ function rangJoueAuTick(tick) {
   return -1;
 }
 
+// ----- Prochaine section dans l'ordre joué (reprises, D.S. / coda), limitée à la boucle s'il y en a une -----
+
+let rangPosition = -1; // rang joué de la position affichée (-1 si inconnu)
+
+// { section, dans }, { boucle: true, dans } (rien d'autre avant le retour au début de la boucle) ou null.
+// `index` : mesure écrite en cours, pour le secours en ordre écrit quand le rang est inconnu.
+function prochaineSectionJouee(rang, index) {
+  const liste = listeMesuresJouees();
+  if (!liste[rang]) {
+    return prochaineSection(index === undefined ? dernierePosition.index : index);
+  }
+  let fin = liste.length - 1;
+  if (boucle) {
+    rang = Math.min(boucle.rangFin, Math.max(boucle.rangDebut, rang)); // alphaTab peut déborder d'un instant
+    fin = boucle.rangFin;
+  }
+  const courante = sectionALaMesure(liste[rang].index);
+  for (let r = rang + 1; r <= fin; r++) {
+    const section = sectionALaMesure(liste[r].index);
+    if (section && (!courante || section.debut !== courante.debut)) {
+      return { section: section, dans: r - rang };
+    }
+  }
+  return boucle ? { boucle: true, dans: boucle.rangFin - rang + 1 } : null;
+}
+
+// Plan du morceau et pastille ; `rang` : passage connu, sinon celui du tick de lecture
+function majSectionsAuRang(index, fraction, rang) {
+  rangPosition = rang >= 0 ? rang : rangJoueAuTick(api.tickPosition);
+  majPositionSections(index, fraction, prochaineSectionJouee(rangPosition, index));
+}
+
 // Met à jour « Mesure X / Y » à chaque déplacement (lecture ou toucher sur la partition)
 function surPositionChangee(evenement) {
   const position = mesureAuTick(evenement.currentTick);
@@ -483,7 +517,7 @@ function surPositionChangee(evenement) {
   const i = position.index;
   const rang = rangJoueAuTick(evenement.currentTick);
   afficherPositionMesure(i + 1, rang >= 0 ? rang : undefined);
-  majPositionSections(i, position.fraction);
+  majSectionsAuRang(i, position.fraction, rang);
   if (rang >= 0) {
     majPositionStructureAuRang(rang);
   } else {
@@ -496,17 +530,23 @@ function surPositionChangee(evenement) {
 
 // Vue Structure, mesure dans une section : « Refrain 2 · 3/8 » (position dans la section) ; sinon « M 27/80 »
 // En vue Structure, la position est celle de la tuile dans sa rangée (rang joué : « Couplet · 6/8 » au 2e passage)
+const LARGEUR_NOMS_COMPLETS_PX = 600; // même seuil que la mise en page de #zoneInfos (style.css)
+let dernierAffichageMesure = null; // arguments du dernier affichage (refait à la rotation)
+
 function afficherPositionMesure(numero, rang) {
+  dernierAffichageMesure = { numero: numero, rang: rang };
   const position = document.getElementById('positionMesure');
   let info = null;
   if (structureVisible()) {
     info = infoRangeeStructure(rang === undefined ? rangPourMesureStructure(numero - 1) : rang);
   }
-  position.textContent = info && info.section
-    ? nomAffiche(info.section) + ' · ' + info.position + '/' + info.total
+  // Barre étroite : nom abrégé ; la pastille garde toujours le nom complet
+  const texte = (nom) => info && info.section
+    ? nom(info.section) + ' · ' + info.position + '/' + info.total
     : 'M ' + numero + '/' + nombreMesures;
+  position.textContent = texte(window.innerWidth < LARGEUR_NOMS_COMPLETS_PX ? nomAbrege : nomAffiche);
   position.hidden = false;
-  document.getElementById('pastilleMesure').textContent = position.textContent;
+  document.getElementById('pastilleMesure').textContent = texte(nomAffiche);
 }
 
 function masquerPositionMesure() {
@@ -568,8 +608,10 @@ let rangDepartCompte = -1; // rang joué de départ (le bon passage d'une repris
 let rangRetourStop = -1; // Stop après un départ au compte : rang à réafficher
 let tempoCompteActif = false; // vrai : la vitesse de lecture est imposée par le compte
 let vitesseAReinitialiser = false; // vrai : le prochain appui sur Lecture revient au tempo du fichier
-let delaiDemarrageMs = DELAI_DEMARRAGE_DEFAUT_MS; // délai mesuré entre play() et le premier son traité
-let delaiDemarrageMesure = false;
+// Délai mesuré entre play() et le premier son traité, gardé d'une session à l'autre (0 à 999 ms)
+const delaiMemorise = lireReglages().delaiDemarrageMs;
+let delaiDemarrageMesure = Number.isFinite(delaiMemorise) && delaiMemorise >= 0 && delaiMemorise <= 999;
+let delaiDemarrageMs = delaiDemarrageMesure ? delaiMemorise : DELAI_DEMARRAGE_DEFAUT_MS;
 let mesureDepart = null; // mesure en cours du vrai départ (voir suivreDepartCompte)
 
 // Contexte audio d'alphaTab (null s'il n'existe pas encore)
@@ -865,7 +907,7 @@ function lancerAuCompte(resultat) {
   const sortie = calibree ? 0 : latenceSortieMs();
   const retardEcoute = calibree ? latenceSortieMs() : 0; // pour le voyant vert et la vibration
   const cible = resultat.instantDernierCoup + resultat.intervalleMs; // instant visé pour le 1er temps
-  const prevu = { cible: cible, sortie: sortie, decalageReglage: decalageReglage };
+  const prevu = { cible: cible, sortie: sortie, decalageReglage: decalageReglage, delaiUtilise: delaiDemarrageMs };
   const tache = programmerAuMoment(cible - sortie - delaiDemarrageMs - decalageReglage, () => {
     lancementCompte = null;
     const appel = performance.now();
@@ -875,6 +917,7 @@ function lancerAuCompte(resultat) {
       appel: appel,
       cible: prevu.cible - prevu.decalageReglage,
       sortie: prevu.sortie,
+      delaiUtilise: prevu.delaiUtilise,
       tickDepart: passageDepart.debut,
       tickFin: passageDepart.fin,
       msParNoire: 60000 / (tempoFichier * vitesse),
@@ -919,13 +962,14 @@ function terminerMesureDepart() {
   if (delai < 1000) {
     delaiDemarrageMs = delaiDemarrageMesure ? (delaiDemarrageMs + delai) / 2 : delai;
     delaiDemarrageMesure = true;
+    enregistrerReglage('delaiDemarrageMs', Math.min(999, Math.round(delaiDemarrageMs)));
   }
   const ecart = Math.round(suivi.debut + suivi.sortie - suivi.cible); // > 0 : parti en retard
   const etiquette = document.getElementById('ecartCompte');
   etiquette.textContent = 'départ ' + (ecart >= 0 ? '+' : '') + ecart + ' ms';
   etiquette.hidden = false;
   console.info('Départ au compte : écart ' + ecart + ' ms, délai de démarrage alphaTab ' + Math.round(delai)
-    + ' ms, latence de sortie ' + Math.round(suivi.sortie) + ' ms');
+    + ' ms (prévu ' + Math.round(suivi.delaiUtilise) + ' ms), latence de sortie ' + Math.round(suivi.sortie) + ' ms');
 }
 
 function sensibiliteCompte() {
@@ -1491,6 +1535,7 @@ function retirerBoucle() {
   choixBoucle = null;
   effacerSurlignageBoucle();
   majBoucle();
+  rafraichirPastilleSuivant();
 }
 
 // 1er appui long = début, 2e = fin
@@ -1604,14 +1649,14 @@ function initialiserRepetition() {
 
 // ---------- Zoom ----------
 
-const ZOOM_MIN = 50;
+const ZOOM_MIN = 30;
 const ZOOM_MAX = 300;
 const ZOOM_PAS = 10;
 
 let centreZoom = null; // point fixe du zoom (px dans la zone) ; null = centre de la zone
 let defilementApresZoom = null; // défilement à appliquer quand le nouveau rendu est fini
 
-// Ramène une valeur de zoom à un multiple de 10 % entre 50 et 300 (100 si invalide)
+// Ramène une valeur de zoom à un multiple de 10 % entre 30 et 300 (100 si invalide)
 function zoomValide(valeur) {
   const nombre = Number(valeur);
   if (!isFinite(nombre) || nombre <= 0) {
@@ -1697,7 +1742,7 @@ function medianeMesuresParLigne(lignes) {
   return nombres.length % 2 ? nombres[milieu] : (nombres[milieu - 1] + nombres[milieu]) / 2;
 }
 
-// Arrondi à 10 % vers le bas, entre 50 et 300
+// Arrondi à 10 % vers le bas, entre 30 et 300
 function zoomArrondiEnDessous(valeur) {
   const arrondi = Math.floor((valeur + 0.001) / ZOOM_PAS) * ZOOM_PAS;
   return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, arrondi));
@@ -2026,6 +2071,7 @@ function ouvrirEditionSections() {
 
 function sauverSections(sections) {
   construireStructure();
+  rafraichirPastilleSuivant();
   afficherPositionMesure(dernierePosition.index + 1); // « Refrain 2 · 3/8 » dépend des sections
   if (boucle && boucle.section) {
     // La section de la boucle a pu être modifiée ou supprimée
@@ -2053,7 +2099,7 @@ function allerALaSection(section) {
   annulerCompteEnCours();
   api.tickPosition = tickDeLaMesure(section.debut);
   afficherPositionMesure(section.debut + 1);
-  majPositionSections(section.debut, 0);
+  majSectionsAuRang(section.debut, 0, rangJoueAuTick(tickDeLaMesure(section.debut)));
   majPositionStructure(section.debut);
   majSuivantPlaylist(section.debut);
   recalerSurCurseur(120);
@@ -2073,7 +2119,7 @@ function allerAuRang(rang) {
   annulerCompteEnCours();
   api.tickPosition = mesure.debut;
   afficherPositionMesure(mesure.index + 1, rang);
-  majPositionSections(mesure.index, 0);
+  majSectionsAuRang(mesure.index, 0, rang);
   majPositionStructureAuRang(rang);
   majSuivantPlaylist(mesure.index);
 }
@@ -2094,7 +2140,7 @@ function allerALaMesure(index) {
   annulerCompteEnCours();
   api.tickPosition = tickDeLaMesure(index);
   afficherPositionMesure(index + 1);
-  majPositionSections(index, 0);
+  majSectionsAuRang(index, 0, rangJoueAuTick(tickDeLaMesure(index)));
   majPositionStructure(index);
   majSuivantPlaylist(index);
 }
@@ -2362,17 +2408,19 @@ function initialiserLienPlaylists() {
 // dans la dernière section du morceau (ou s'il n'y a pas de section) et seulement pendant une playlist
 function majSuivantPlaylist(index) {
   const texte = texteSuivantPlaylist();
-  if (texte && !prochaineSection(index)) {
+  if (texte && !prochaineSectionJouee(rangPosition, index)) {
     document.getElementById('infosSection').textContent = texte;
   }
 }
 
-// Après un changement de playlist : la pastille reprend son texte (section ou « Suivant »)
+// Après un changement (playlist, sections, boucle, rendu) : la pastille reprend son texte
 function rafraichirPastilleSuivant() {
   if (!api || !api.score) {
     return;
   }
-  majPositionSections(dernierePosition.index, dernierePosition.fraction);
+  const passage = listeMesuresJouees()[rangPosition];
+  const rang = passage && passage.index === dernierePosition.index ? rangPosition : -1;
+  majSectionsAuRang(dernierePosition.index, dernierePosition.fraction, rang);
   majSuivantPlaylist(dernierePosition.index);
 }
 
@@ -2469,6 +2517,10 @@ function initialiserDefilement() {
   // Rotation ou changement de taille : on recalcule
   window.addEventListener('resize', () => {
     reglerDefilement();
+    // Noms abrégés ou complets selon la nouvelle largeur (texte seul, sans nouveau rendu)
+    if (dernierAffichageMesure && !document.getElementById('positionMesure').hidden) {
+      afficherPositionMesure(dernierAffichageMesure.numero, dernierAffichageMesure.rang);
+    }
     if (lectureEnCours) {
       recalerSurCurseur(300);
     }
