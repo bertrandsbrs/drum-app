@@ -1,4 +1,4 @@
-/* Version : Lot P – 10/12/2026 */
+/* Version : Lot Q – 10/12/2026 */
 
 * {
   box-sizing: border-box;
@@ -1843,4 +1843,49 @@ body.pleinEcran:not(.barreVisible) #bandeauPlaylist {
 /* Mesures de la boucle surlignées sur la partition */
 .at-selection div {
   background: rgba(109, 40, 217, 0.14);
+}
+
+/* ---------- Note du morceau (Lot Q) ---------- */
+
+.noteStructure {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  margin: 0 0 8px;
+  padding: 4px 10px;
+  font: inherit;
+  font-size: 0.9rem;
+  line-height: 1.3;
+  text-align: left;
+  color: #1c1c1e;
+  background: #f3f4f6;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+}
+
+.noteStructure span {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.corpsElementPl small.notePl {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: #4b5563;
+}
+
+#feuillePlaylists textarea {
+  width: 100%;
+  padding: 8px;
+  font: inherit;
+  resize: none;
+  border: 1px solid #9ca3af;
+  border-radius: 8px;
 }

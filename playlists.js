@@ -1,4 +1,4 @@
-// Version : Lot L – 09/12/2026
+// Version : Lot Q – 10/12/2026
 
 // Playlists : écran de la liste, écran d'une playlist (contenu, ordre en glissant), choix d'une playlist.
 // Utilise les fonctions de bibliotheque.js ; ne connaît pas alphaTab.
@@ -394,6 +394,13 @@ function creerLigneElement(element, index, numero) {
     titre.className = 'titreElementPl';
     titre.textContent = dansBibliotheque ? cataloguePlaylist.get(element.idMorceau).titre : element.titre;
     corps.append(titre);
+    const note = dansBibliotheque ? cataloguePlaylist.get(element.idMorceau).note : '';
+    if (note) {
+      const ligneNote = document.createElement('small');
+      ligneNote.className = 'notePl';
+      ligneNote.textContent = note;
+      corps.append(ligneNote);
+    }
     if (!dansBibliotheque) {
       const mention = document.createElement('small');
       mention.textContent = 'sans tablature';
@@ -826,6 +833,33 @@ function preparerSuivant(fiche, index) {
       suivantPrepare = { id: element.idMorceau, morceau: morceau };
     }
   }).catch(() => {});
+}
+
+// Une fiche de morceau a changé (note, restauration) : celle lue à l'avance n'est plus sûre
+function oublierFicheSuivante() {
+  suivantPrepare = null;
+}
+
+// Après une restauration : bandeau, fiche suivante et écran de playlists ouvert sont remis à jour
+async function rafraichirApresRestauration() {
+  oublierFicheSuivante();
+  if (lecturePlaylist) {
+    try {
+      const fiche = await lirePlaylist(lecturePlaylist.id);
+      await chargerCataloguePartage();
+      if (fiche && fiche.elements[fiche.position]) {
+        majBandeau(fiche, fiche.position);
+        preparerSuivant(fiche, fiche.position);
+      }
+    } catch (erreur) {
+      // le bandeau sera à jour au prochain déplacement
+    }
+  }
+  if (!document.getElementById('ecranPlaylist').hidden && playlistOuverte) {
+    await ouvrirPlaylist(playlistOuverte.id);
+  } else if (!document.getElementById('ecranPlaylists').hidden) {
+    rafraichirListePlaylists();
+  }
 }
 
 // Ouvre l'élément `index` de la playlist (jamais de lecture automatique)

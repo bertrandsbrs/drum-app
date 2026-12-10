@@ -1,11 +1,12 @@
-// Version : Lot P – 10/12/2026
+// Version : Lot Q – 10/12/2026
 
 // Bibliothèque des morceaux importés : IndexedDB, base « drumapp », magasin « morceaux ».
 // Champs d'un morceau (dans l'ordre) : id, titre, artiste, nomFichier, dateImport (ISO), fichier (ArrayBuffer),
 // sections (tableau, absent = aucune section), piste (index dans le fichier, absent = batterie, sinon 1re piste),
 // notation ('fichier' | 'partition' | 'tablature' | 'lesdeux', absent = 'fichier'),
 // vue ('structure' | 'partition', Lot M ; absent = 'structure' si le morceau a des sections, sinon 'partition'),
-// zoom (50 à 300 par 10) et modeAffichage ('page' | 'horizontal'), Lot P ; absents = dernier réglage utilisé.
+// zoom (50 à 300 par 10) et modeAffichage ('page' | 'horizontal'), Lot P ; absents = dernier réglage utilisé,
+// note (texte de 200 caractères au plus, Lot Q ; absent ou '' = pas de note).
 // Depuis le Lot K (base version 2), un second magasin « playlists » garde les playlists (voir plus bas).
 
 const NOM_BASE = 'drumapp';
@@ -93,7 +94,7 @@ async function ajouterMorceau(fichier) {
 async function listerMorceaux() {
   const morceaux = await dansMagasin('readonly', (magasin) => magasin.getAll());
   return morceaux
-    .map((m) => ({ id: m.id, titre: m.titre, artiste: m.artiste, nomFichier: m.nomFichier, dateImport: m.dateImport }))
+    .map((m) => ({ id: m.id, titre: m.titre, artiste: m.artiste, nomFichier: m.nomFichier, dateImport: m.dateImport, note: m.note }))
     .sort((a, b) => a.titre.localeCompare(b.titre, 'fr', { sensitivity: 'base' }));
 }
 
@@ -173,6 +174,44 @@ function enregistrerZoomEtMode(id, zoom, modeAffichage) {
       if (morceau) {
         morceau.zoom = zoom;
         morceau.modeAffichage = modeAffichage;
+        magasin.put(morceau);
+      }
+    };
+  });
+}
+
+// Remplace la note d'un morceau ('' = pas de note), sans toucher aux autres champs
+function enregistrerNote(id, note) {
+  return dansMagasin('readwrite', (magasin) => {
+    const lecture = magasin.get(id);
+    lecture.onsuccess = () => {
+      const morceau = lecture.result;
+      if (morceau) {
+        morceau.note = note;
+        magasin.put(morceau);
+      }
+    };
+  });
+}
+
+// Toutes les fiches complètes, fichiers compris (lecture seule, pour la sauvegarde)
+function listerFichesCompletes() {
+  return dansMagasin('readonly', (magasin) => magasin.getAll());
+}
+
+// Restauration : remplace seulement les réglages présents dans `reglages`, jamais le fichier ni le titre
+function appliquerReglagesMorceau(id, reglages) {
+  const cles = ['sections', 'piste', 'notation', 'vue', 'zoom', 'modeAffichage', 'note'];
+  return dansMagasin('readwrite', (magasin) => {
+    const lecture = magasin.get(id);
+    lecture.onsuccess = () => {
+      const morceau = lecture.result;
+      if (morceau) {
+        cles.forEach((cle) => {
+          if (reglages[cle] !== undefined) {
+            morceau[cle] = reglages[cle];
+          }
+        });
         magasin.put(morceau);
       }
     };

@@ -1,4 +1,4 @@
-<!-- Version : Lot P – 10/12/2026 -->
+<!-- Version : Lot Q – 10/12/2026 -->
 <!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -166,12 +166,16 @@
           <button id="boutonZoomAjuster" type="button" aria-label="Ajuster le zoom : 4 mesures dans la largeur" disabled>↔</button>
         </span>
         <button id="boutonSections" type="button" disabled>Sections</button>
+        <button id="boutonNote" type="button" disabled>Note du morceau</button>
         <button id="boutonReglagesCompte" type="button" disabled>Réglages du compte</button>
         <button id="boutonVolumeClic" type="button">Volume du clic</button>
         <button id="boutonRepetition" type="button">Répétition</button>
         <button id="boutonTempoOrigine" type="button" hidden>Tempo d'origine</button>
+        <button id="boutonSauvegarder" type="button">Sauvegarder</button>
+        <button id="boutonRestaurer" type="button">Restaurer</button>
       </div>
       <input id="champFichier" type="file" accept=".gp,.gp3,.gp4,.gp5,.gpx,.musicxml,.xml,.mxl" hidden>
+      <input id="champSauvegarde" type="file" accept=".json,application/json" hidden>
     </section>
 
     <section id="panneauMetronome" class="panneau" hidden>
@@ -238,6 +242,7 @@
   <script src="sections.js"></script>
   <script src="structure.js"></script>
   <script src="playlists.js"></script>
+  <script src="sauvegarde.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

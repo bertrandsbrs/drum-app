@@ -1,4 +1,4 @@
-// Version : Lot O – 09/12/2026
+// Version : Lot Q – 10/12/2026
 
 // Vue Structure : grille de mesures, une rangée par section, et suivi de la lecture.
 // Utilise l'objet `api` d'alphaTab et les fonctions de sections.js (lireSections, nomAffiche, TYPES_SECTION,
@@ -6,6 +6,7 @@
 // Ne connaît pas la bibliothèque : app.js fait le lien (rappels surChoixMesure, surChoixSection, surModifierSections).
 // Depuis le Lot N, c'est aussi le point d'entrée de l'édition des sections sur les tuiles.
 // Depuis le Lot O : appui long (boucle), rappels surAppuiLongRang(rang) et surAppuiLongSection(section, debut, fin).
+// Depuis le Lot Q : note du morceau sous le résumé (definirNoteStructure), rappel surModifierNote().
 
 const MESURES_PAR_GROUPE = 4;
 
@@ -90,6 +91,41 @@ function marquerBoucleStructure(boucle, choix) {
     c.classList.toggle('dansBoucle', !!boucle && rang >= boucle.rangDebut && rang <= boucle.rangFin);
     c.classList.toggle('debutBoucle', rang === choix);
   });
+}
+
+// ---------- Note du morceau ----------
+
+let noteStructure = ''; // note du morceau ouvert ('' = aucune)
+
+function definirNoteStructure(texte) {
+  noteStructure = texte || '';
+  placerNoteStructure();
+}
+
+// Pose, met à jour ou retire la note sous la ligne de résumé, sans refaire la grille
+function placerNoteStructure() {
+  const grille = document.getElementById('grilleStructure');
+  const resume = grille.querySelector('.resumeStructure');
+  let note = grille.querySelector('.noteStructure');
+  if (!noteStructure || !resume) {
+    if (note) {
+      note.remove();
+    }
+    return;
+  }
+  if (!note) {
+    note = document.createElement('button');
+    note.type = 'button';
+    note.className = 'noteStructure';
+    note.append(document.createElement('span'));
+    note.addEventListener('click', () => {
+      if (!editionSectionsActive() && rappelsStructure.surModifierNote) {
+        rappelsStructure.surModifierNote();
+      }
+    });
+    resume.after(note);
+  }
+  note.firstChild.textContent = noteStructure;
 }
 
 // ---------- Affichage ----------
@@ -261,6 +297,7 @@ function construireStructure() {
   resume.textContent = liste.length + (liste.length > 1 ? ' mesures' : ' mesure')
     + (nombreSections > 0 ? ' · ' + nombreSections + (nombreSections > 1 ? ' sections' : ' section') : '');
   grille.append(resume);
+  placerNoteStructure();
 
   // Une rangée par section (nouvelle rangée seulement quand la section change), « — » hors section
   const sectionDe = (index) => sections.find((s) => index >= s.debut && index <= s.fin) || null;

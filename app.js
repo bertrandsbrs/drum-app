@@ -1,4 +1,4 @@
-// Version : Lot P – 10/12/2026
+// Version : Lot Q – 10/12/2026
 
 let api = null;
 let nomFichierCourant = '';
@@ -8,6 +8,7 @@ let notationChoisie = 'fichier'; // 'fichier' | 'partition' | 'tablature' | 'les
 let affichageMemorise = null; // { piste, notation, vue, zoom, modeAffichage } lus dans la fiche du morceau à ouvrir
 let vueAOuvrir = false; // vrai tant que la vue d'ouverture du morceau (Structure ou partition) n'est pas appliquée
 let titreCourant = ''; // titre (et artiste) du morceau ouvert
+let noteCourante = ''; // note perso du morceau ouvert ('' = aucune)
 let recalageApresPiste = false; // vrai : après le rendu, on ramène l'écran sur le curseur
 let lecteurPret = false; // vrai quand le son et le morceau sont prêts à jouer
 let pisteBatterieCourante = null;
@@ -250,6 +251,7 @@ function chargerMorceau(arrayBuffer, nomFichier) {
   majPositionStructure(0);
   definirSections([]);
   effacerDessinSections();
+  definirNoteCourante('');
   try {
     api.stop();
   } catch (erreur) {
@@ -274,6 +276,7 @@ function majBoutonsLecture() {
   const actif = lecteurPret && partitionAffichee && !editionSectionsActive() && !titreSeulAffiche();
   // Les sections sont rangées avec le morceau : il faut une fiche dans la bibliothèque
   document.getElementById('boutonSections').disabled = !(partitionAffichee && idMorceauCourant);
+  document.getElementById('boutonNote').disabled = document.getElementById('boutonSections').disabled;
   document.getElementById('boutonLecture').disabled = !actif;
   document.getElementById('boutonStop').disabled = !actif;
   document.getElementById('boutonCompte').disabled = !actif;
@@ -2124,6 +2127,7 @@ function initialiserLienStructure() {
     surChoixMesure: allerALaMesure,
     surChoixSection: allerALaSection,
     surModifierSections: ouvrirEditionSections,
+    surModifierNote: ouvrirFeuilleNote,
     surAppuiLongRang: choisirBorneBoucle,
     surAppuiLongSection: (section, rangDebut, rangFin) => poserBoucle(rangDebut, rangFin, section)
   });
@@ -2139,6 +2143,173 @@ function initialiserLienSections() {
     surFinEdition: majBoutonsLecture
   });
   document.getElementById('boutonSections').addEventListener('click', ouvrirEditionSections);
+}
+
+// ---------- Note du morceau ----------
+
+function definirNoteCourante(note) {
+  noteCourante = typeof note === 'string' ? note.slice(0, 200) : '';
+  definirNoteStructure(noteCourante);
+}
+
+// Feuille du bas ; « Annuler » ou toucher le voile ne change rien
+function ouvrirFeuilleNote() {
+  const id = idMorceauCourant;
+  if (!partitionAffichee || !id) {
+    return;
+  }
+  fermerPanneaux();
+  ouvrirFeuillePlaylist('Note – ' + titreCourant, (corps) => {
+    const zone = document.createElement('textarea');
+    zone.rows = 3;
+    zone.maxLength = 200;
+    zone.value = noteCourante;
+    zone.setAttribute('aria-label', 'Note du morceau');
+    const boutons = document.createElement('div');
+    boutons.className = 'boutonsPl';
+    creerBoutonPlaylist(boutons, 'Enregistrer', '', () => {
+      fermerFeuillePlaylist();
+      enregistrerNoteMorceau(id, zone.value.trim());
+    });
+    creerBoutonPlaylist(boutons, 'Annuler', 'gris', fermerFeuillePlaylist);
+    corps.append(zone, boutons);
+  });
+}
+
+function enregistrerNoteMorceau(id, note) {
+  if (id === idMorceauCourant) {
+    definirNoteCourante(note);
+  }
+  enregistrerNote(id, note)
+    .then(oublierFicheSuivante)
+    .catch(() => afficherMessageBibliotheque('Note non enregistrée'));
+}
+
+// ---------- Sauvegarde et restauration ----------
+
+// Partage Android si le navigateur l'accepte, sinon téléchargement
+async function sauvegarderDonnees() {
+  fermerPanneaux();
+  let sauvegarde = null;
+  let fichier = null;
+  try {
+    Array.from(ecrituresAffichage.keys()).forEach(ecrireZoomEtMode); // zoom changé à l'instant
+    sauvegarde = await construireSauvegarde();
+    fichier = new File([JSON.stringify(sauvegarde)], nomFichierSauvegarde(), { type: 'application/json' });
+  } catch (erreur) {
+    afficherMessageBibliotheque('Sauvegarde impossible sur ce navigateur');
+    return;
+  }
+  const pret = 'Sauvegarde prête (' + texteNombre(sauvegarde.morceaux.length) + ', '
+    + sauvegarde.playlists.length + (sauvegarde.playlists.length > 1 ? ' playlists)' : ' playlist)');
+  if (navigator.canShare && navigator.canShare({ files: [fichier] })) {
+    try {
+      await navigator.share({ files: [fichier], title: 'Sauvegarde Drum App' });
+      afficherMessageBibliotheque(pret);
+      return;
+    } catch (erreur) {
+      if (erreur.name === 'AbortError') {
+        return; // partage annulé
+      }
+      // type de fichier refusé au partage : on télécharge
+    }
+  }
+  telechargerFichier(fichier);
+  afficherMessageBibliotheque(pret);
+}
+
+function telechargerFichier(fichier) {
+  const adresse = URL.createObjectURL(fichier);
+  const lien = document.createElement('a');
+  lien.href = adresse;
+  lien.download = fichier.name;
+  document.body.append(lien);
+  lien.click();
+  lien.remove();
+  setTimeout(() => URL.revokeObjectURL(adresse), 10000);
+}
+
+// Fichier choisi : on vérifie, on montre le résumé, rien n'est écrit avant « Restaurer »
+async function ouvrirSauvegardeChoisie(fichier) {
+  let sauvegarde = null;
+  try {
+    sauvegarde = lireSauvegarde(await fichier.text());
+  } catch (erreur) {
+    afficherMessageBibliotheque('Ce fichier n’est pas une sauvegarde Drum App');
+    return;
+  }
+  let preparation = null;
+  try {
+    preparation = await preparerRestauration(sauvegarde);
+  } catch (erreur) {
+    afficherMessageBibliotheque('Restauration impossible sur ce navigateur');
+    return;
+  }
+  const date = new Date(preparation.date);
+  const titre = isNaN(date) ? 'Restaurer la sauvegarde ?' : 'Restaurer la sauvegarde du ' + date.toLocaleDateString('fr-FR') + ' ?';
+  fermerPanneaux();
+  ouvrirFeuillePlaylist(titre, (corps) => {
+    const nombre = preparation.reconnus.length;
+    const playlists = preparation.playlists.length;
+    const resume = document.createElement('p');
+    resume.textContent = nombre + (nombre > 1 ? ' morceaux reconnus' : ' morceau reconnu') + ' · '
+      + preparation.aMettreEnAttente.length + ' à réimporter · ' + playlists + (playlists > 1 ? ' playlists' : ' playlist');
+    const avertissement = document.createElement('p');
+    avertissement.textContent = 'Les réglages des morceaux reconnus seront remplacés.';
+    const boutons = document.createElement('div');
+    boutons.className = 'boutonsPl';
+    creerBoutonPlaylist(boutons, 'Restaurer', '', () => {
+      fermerFeuillePlaylist();
+      appliquerRestauration(preparation);
+    });
+    creerBoutonPlaylist(boutons, 'Annuler', 'gris', fermerFeuillePlaylist);
+    corps.append(resume, avertissement, boutons);
+  });
+}
+
+async function appliquerRestauration(preparation) {
+  try {
+    arreterLecture();
+  } catch (erreur) {
+    // rien à arrêter
+  }
+  quitterEditionSections();
+  Array.from(ecrituresAffichage.keys()).forEach(ecrireZoomEtMode);
+  let message = 'Restauration faite';
+  try {
+    await restaurer(preparation);
+  } catch (erreur) {
+    message = 'Restauration incomplète'; // ce qui est écrit reste écrit
+  }
+  affichageRecent.clear(); // les fiches font de nouveau foi
+  const ouvertReconnu = preparation.reconnus.some((reconnu) => reconnu.ids.includes(idMorceauCourant));
+  if (ouvertReconnu && !titreSeulAffiche()) {
+    const surBibliotheque = bibliothequeVisible();
+    await ouvrirMorceauBibliotheque(idMorceauCourant, true);
+    if (surBibliotheque) {
+      document.getElementById('ecranBibliotheque').hidden = false;
+    }
+  }
+  await rafraichirApresRestauration();
+  await rafraichirBibliotheque();
+  afficherMessageBibliotheque(message);
+}
+
+function initialiserNoteEtSauvegarde() {
+  document.getElementById('boutonNote').addEventListener('click', ouvrirFeuilleNote);
+  document.getElementById('boutonSauvegarder').addEventListener('click', sauvegarderDonnees);
+  const champ = document.getElementById('champSauvegarde');
+  document.getElementById('boutonRestaurer').addEventListener('click', () => {
+    fermerPanneaux();
+    champ.click();
+  });
+  champ.addEventListener('change', () => {
+    const fichier = champ.files[0];
+    if (fichier) {
+      ouvrirSauvegardeChoisie(fichier);
+    }
+    champ.value = ''; // permet de rechoisir le même fichier
+  });
 }
 
 // ---------- Playlists : lien entre playlists.js et le reste de l'app ----------
@@ -2536,6 +2707,7 @@ function initialiserCommandes() {
   initialiserLienStructure();
   initialiserLienPlaylists();
   initialiserRepetition();
+  initialiserNoteEtSauvegarde();
 }
 
 // ---------- Ouverture d'un fichier ----------
@@ -2584,6 +2756,7 @@ function demanderImportDoublon(fichier, doublon) {
 // Enregistre le fichier dans la bibliothèque, puis l'ouvre
 async function importerFichier(fichier) {
   let contenu = null;
+  let reprise = null; // réglages restaurés qui attendaient ce fichier
   quitterPlaylist(true);
   idMorceauCourant = null;
   idImportEnCours = null;
@@ -2593,6 +2766,20 @@ async function importerFichier(fichier) {
     idMorceauCourant = morceau.id;
     idImportEnCours = morceau.id;
     contenu = morceau.fichier;
+    try {
+      reprise = await appliquerAttente(morceau);
+    } catch (erreur) {
+      reprise = null; // import normal
+    }
+    if (reprise) {
+      affichageMemorise = {
+        piste: reprise.piste,
+        notation: reprise.notation,
+        vue: reprise.vue,
+        zoom: reprise.zoom,
+        modeAffichage: reprise.modeAffichage
+      };
+    }
   } catch (erreur) {
     afficherMessageBibliotheque('Morceau non enregistré dans la bibliothèque');
   }
@@ -2602,6 +2789,11 @@ async function importerFichier(fichier) {
     }
     masquerBibliotheque();
     chargerMorceau(contenu, fichier.name);
+    if (reprise) {
+      definirSections(reprise.sections);
+      definirNoteCourante(reprise.note);
+      afficherMessageBibliotheque('Réglages restaurés pour ce morceau');
+    }
   } catch (erreur) {
     masquerBibliotheque();
     surErreur();
@@ -2757,6 +2949,7 @@ async function ouvrirMorceauBibliotheque(id, depuisPlaylist, fichePrete) {
     };
     chargerMorceau(morceau.fichier, morceau.nomFichier);
     definirSections(morceau.sections); // dessinées à la fin du rendu
+    definirNoteCourante(morceau.note);
     return true;
   } catch (erreur) {
     afficherMessageBibliotheque('Impossible de lire ce morceau');
@@ -2772,6 +2965,7 @@ async function supprimerMorceauConfirme(id) {
       idMorceauCourant = null;
       definirSections([]);
       effacerDessinSections();
+      definirNoteCourante('');
       majBoutonsLecture();
     }
   } catch (erreur) {
