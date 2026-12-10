@@ -1,4 +1,4 @@
-<!-- Version : Lot T – 10/12/2026 -->
+<!-- Version : Lot V – 10/12/2026 -->
 <!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -169,6 +169,7 @@
         <button id="boutonMetronome" type="button" aria-pressed="false">Métronome</button>
         <button id="boutonVolumeClic" type="button">Volume du clic</button>
         <button id="boutonRepetition" type="button">Répétition</button>
+        <button id="boutonAffichage" type="button">Affichage</button>
         <button id="boutonTempoOrigine" type="button" hidden>Tempo d'origine</button>
         <button id="boutonSauvegarder" type="button">Sauvegarder</button>
         <button id="boutonRestaurer" type="button">Restaurer</button>
@@ -196,6 +197,11 @@
         <button type="button" data-mesures="1">1 mesure</button>
         <button type="button" data-mesures="2">2 mesures</button>
       </div>
+    </section>
+
+    <section id="panneauAffichage" class="panneau" aria-label="Affichage" hidden>
+      <label class="ligneInterrupteur"><span>Progression en temps</span><input id="optionProgressionTemps" type="checkbox" role="switch"></label>
+      <label class="ligneInterrupteur"><span>Boucle sur les tuiles et annonce de la section suivante</span><input id="optionBoucleSurTuiles" type="checkbox" role="switch"></label>
     </section>
 
     <section id="panneauCompte" class="panneau" hidden>
@@ -239,6 +245,7 @@
     <button id="boutonStop" type="button" aria-label="Retour au début" disabled><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M6 6h12v12H6z"/></svg></button>
     <button id="boutonLecture" type="button" aria-label="Lecture / pause" disabled><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path id="iconeLecture" d="M8 5v14l11-7z"/></svg></button>
     <button id="boutonCompte" type="button" aria-label="Attendre le compte des baguettes" aria-pressed="false" disabled><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 3l13 15M19 3L6 18"/><circle cx="18.6" cy="19.4" r="1.6" fill="currentColor" stroke="none"/><circle cx="5.4" cy="19.4" r="1.6" fill="currentColor" stroke="none"/></svg></button>
+    <button id="boutonBoucleBarre" type="button" aria-label="Arrêter la boucle" hidden>🔁 ✕</button>
     <div class="suiteBarre">
       <span id="suivantBarre"></span>
       <span id="tempoCompte" class="infoBase" hidden></span>

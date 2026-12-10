@@ -1,4 +1,4 @@
-// Version : Lot U – 10/12/2026
+// Version : Lot V – 10/12/2026
 
 // Vue Structure : grille de mesures, une rangée par section, et suivi de la lecture.
 // Utilise l'objet `api` d'alphaTab et les fonctions de sections.js (lireSections, nomAffiche, TYPES_SECTION,
@@ -8,6 +8,8 @@
 // Depuis le Lot O : appui long (boucle), rappels surAppuiLongRang(rang) et surAppuiLongSection(section, debut, fin).
 // Depuis le Lot Q : note du morceau sous le résumé (definirNoteStructure), rappel surModifierNote().
 // Depuis le Lot U : taille des tuiles et « Ajuster » en colonnes ; rappels lireTailleTuiles(), surTailleTuiles(), enLecture().
+// Depuis le Lot V : progression en temps (rappel lireTempsMesure(index)), boucle et annonce sur les tuiles
+// (options lues dans les classes de <body> : progressionTemps, boucleSurTuiles).
 
 const MESURES_PAR_GROUPE = 4;
 
@@ -90,8 +92,70 @@ function marquerBoucleStructure(boucle, choix) {
   boucleStructure = { boucle: boucle, choix: choix };
   casesStructure.forEach((c, rang) => {
     c.classList.toggle('dansBoucle', !!boucle && rang >= boucle.rangDebut && rang <= boucle.rangFin);
+    c.classList.toggle('horsBoucle', !!boucle && (rang < boucle.rangDebut || rang > boucle.rangFin));
     c.classList.toggle('debutBoucle', rang === choix);
   });
+}
+
+// ---------- Annonce de la section suivante (Lot V) ----------
+
+let rangAnnonce = -1; // rang où commence la section annoncée (-1 : aucune)
+let enteteAnnonce = null;
+
+function annoncerSectionStructure(rang) {
+  rangAnnonce = rang;
+  const rangee = rangeesStructure[rang];
+  const entete = rangee ? rangee.element.querySelector('.enteteStructure') : null;
+  if (entete === enteteAnnonce) {
+    return;
+  }
+  if (enteteAnnonce) {
+    enteteAnnonce.classList.remove('annoncee');
+  }
+  enteteAnnonce = entete;
+  if (entete) {
+    entete.classList.add('annoncee');
+  }
+}
+
+// ---------- Progression en temps (Lot V) ----------
+
+let segmentsTemps = null; // conteneur des segments de la tuile en cours (null : barre continue)
+let tempsAllume = 0; // dernier temps allumé (0 = 1er temps)
+let fractionStructure = 0; // dernière avancée reçue, non arrondie
+
+function tempsALaFraction(nombre) {
+  return Math.max(0, Math.min(nombre - 1, Math.floor(fractionStructure * nombre)));
+}
+
+function allumerTemps(temps) {
+  tempsAllume = temps;
+  Array.from(segmentsTemps.children).forEach((segment, i) => segment.classList.toggle('allume', i <= temps));
+}
+
+// Pose (ou retire) les segments dans la tuile en cours
+function majTempsStructure() {
+  if (segmentsTemps) {
+    segmentsTemps.remove();
+    segmentsTemps = null;
+  }
+  const caseEnCours = casesStructure[mesureEnCoursStructure];
+  if (!caseEnCours || !document.body.classList.contains('progressionTemps')) {
+    return;
+  }
+  const nombre = tempsMesure(mesuresJoueesStructure[mesureEnCoursStructure].index);
+  segmentsTemps = document.createElement('span');
+  segmentsTemps.className = 'tempsStructure';
+  segmentsTemps.setAttribute('aria-hidden', 'true');
+  for (let i = 0; i < nombre; i++) {
+    segmentsTemps.append(document.createElement('span'));
+  }
+  caseEnCours.append(segmentsTemps);
+  allumerTemps(tempsALaFraction(nombre));
+}
+
+function tempsMesure(index) {
+  return (rappelsStructure.lireTempsMesure && rappelsStructure.lireTempsMesure(index)) || 4;
 }
 
 // ---------- Taille des tuiles et « Ajuster » (Lot U) ----------
@@ -411,7 +475,7 @@ function construireStructure() {
   const total = api && api.score ? api.score.masterBars.length : 0;
   const sections = lireSections();
   const liste = total === 0 ? [] : lireListeJouee(total);
-  const signature = total + '|' + liste.length + '|' + liste.map((m) => m.index).join(',') + '|' + JSON.stringify(sections);
+  const signature = total + '|' + liste.length + '|' + liste.map((m) => m.index + ':' + tempsMesure(m.index)).join(',') + '|' + JSON.stringify(sections);
   if (signature === signatureStructure) {
     return;
   }
@@ -428,6 +492,8 @@ function construireStructure() {
   listeRangeesStructure = [];
   colonnesStructure = null;
   rangeeSuivie = null;
+  segmentsTemps = null;
+  enteteAnnonce = null;
   if (total === 0) {
     return;
   }
@@ -490,6 +556,7 @@ function construireStructure() {
   majBoutonModifierStructure();
   marquerBoucleStructure(boucleStructure.boucle, boucleStructure.choix);
   marquerMesure(positionStructure < liste.length ? positionStructure : 0);
+  annoncerSectionStructure(rangAnnonce);
   miseEnPageStructure();
 }
 
@@ -601,6 +668,7 @@ function marquerMesure(index) {
   mesureEnCoursStructure = index;
   const nouvelle = casesStructure[index];
   avanceeStructure = 0;
+  fractionStructure = 0;
   if (nouvelle) {
     nouvelle.classList.add('enCours');
     nouvelle.style.setProperty('--avancee', '0');
@@ -609,6 +677,7 @@ function marquerMesure(index) {
       rangee.element.classList.add('enCours');
     }
   }
+  majTempsStructure();
 }
 
 // `index` : mesure écrite en cours (0 = mesure 1) ; marque la tuile en cours si c'est elle, sinon son 1er passage.
@@ -663,6 +732,13 @@ function majAvanceeStructure(fraction) {
   const caseEnCours = casesStructure[mesureEnCoursStructure];
   if (!caseEnCours) {
     return;
+  }
+  fractionStructure = fraction || 0;
+  if (segmentsTemps) {
+    const temps = tempsALaFraction(segmentsTemps.children.length);
+    if (temps !== tempsAllume) {
+      allumerTemps(temps); // seulement quand le temps change
+    }
   }
   const valeur = Math.round(Math.max(0, Math.min(1, fraction || 0)) * 100) / 100;
   if (valeur === avanceeStructure) {

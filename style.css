@@ -1,4 +1,4 @@
-/* Version : Lot U – 10/12/2026 */
+/* Version : Lot V – 10/12/2026 */
 
 /* Thème Ardoise (Lot S) : les couleurs de l'interface passent toutes par ces variables */
 :root {
@@ -2125,4 +2125,132 @@ button:not(:disabled):active {
 /* Titre sans tablature (playlist) : les barres ne montrent rien du morceau précédent */
 body:has(#ecranTitreSeul:not([hidden])) :is(#titreBarre, #positionMesure, .suiteBarre) {
   visibility: hidden;
+}
+
+/* ---------- Options d'affichage (Lot V) ---------- */
+
+.ligneInterrupteur {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ligneInterrupteur + .ligneInterrupteur {
+  border-top: 1px solid var(--bord);
+}
+
+/* Case à cocher en forme d'interrupteur ; toute la ligne se touche */
+.ligneInterrupteur input {
+  appearance: none;
+  position: relative;
+  flex: 0 0 auto;
+  width: 48px;
+  height: 28px;
+  margin: 0;
+  background: var(--fondRelief);
+  border: 1px solid var(--bordDoux);
+  border-radius: 14px;
+  cursor: pointer;
+}
+
+.ligneInterrupteur input::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  background: var(--texteDoux);
+  border-radius: 50%;
+  transition: transform 80ms;
+}
+
+.ligneInterrupteur input:checked {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.ligneInterrupteur input:checked::after {
+  background: var(--fond);
+  transform: translateX(20px);
+}
+
+/* Progression en temps : des segments à la place de la barre d'avancée */
+body.progressionTemps .caseStructure.enCours::after {
+  display: none;
+}
+
+.tempsStructure {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  bottom: 3px;
+  display: flex;
+  gap: 1px;
+  height: 4px;
+  pointer-events: none;
+}
+
+.tempsStructure span {
+  flex: 1 1 0;
+  background: var(--fond);
+  border-radius: 1px;
+  opacity: 0.25;
+}
+
+.tempsStructure span.allume {
+  opacity: 1;
+}
+
+/* Boucle sur les tuiles : anneau ambre, le reste estompé (la tuile en cours a déjà son anneau) */
+body.boucleSurTuiles .caseStructure.dansBoucle {
+  outline: 2px solid var(--accent);
+}
+
+body.boucleSurTuiles .caseStructure.dansBoucle.enCours {
+  outline: none;
+}
+
+body.boucleSurTuiles .caseStructure.horsBoucle {
+  opacity: 0.35;
+}
+
+#barreBas #boutonBoucleBarre {
+  padding: 0 6px;
+  white-space: nowrap;
+  color: var(--accent);
+  background: var(--fondAccent);
+}
+
+#barreBas #boutonBoucleBarre[hidden] {
+  display: none;
+}
+
+body:has(#ecranTitreSeul:not([hidden])) #boutonBoucleBarre {
+  visibility: hidden;
+}
+
+/* Annonce de la section suivante : fixe, sans clignotement ni changement de taille */
+.enteteStructure.annoncee {
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--pleinTuile) 18%, transparent);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--pleinTuile) 45%, transparent);
+}
+
+.enteteStructure.annoncee .nomStructure {
+  filter: brightness(1.3) saturate(1.2);
+}
+
+.rangeeStructure:not(.horsSection) .enteteStructure.annoncee .nomStructure::before {
+  width: 11px;
+  height: 11px;
+  margin-right: 3px;
+}
+
+#suivantBarre.annoncee {
+  font-weight: 700;
 }

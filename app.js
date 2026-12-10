@@ -1,4 +1,4 @@
-// Version : Lot U – 10/12/2026
+// Version : Lot V – 10/12/2026
 
 let api = null;
 let nomFichierCourant = '';
@@ -46,7 +46,7 @@ function afficherTitre(texte) {
 // ---------- Réglages mémorisés (localStorage) ----------
 
 const CLE_REGLAGES = 'drumapp.reglages';
-const REGLAGES_PAR_DEFAUT = { zoom: 100, modeAffichage: 'page', volumeMetronome: 80, metronomeActif: false, decalageCompteMs: 0, sensibiliteCompte: 50, vibrationCompte: true, playlistEnCours: null, decompteMesures: 1 };
+const REGLAGES_PAR_DEFAUT = { zoom: 100, modeAffichage: 'page', volumeMetronome: 80, metronomeActif: false, decalageCompteMs: 0, sensibiliteCompte: 50, vibrationCompte: true, playlistEnCours: null, decompteMesures: 1, progressionTemps: false, boucleSurTuiles: false };
 
 // Renvoie l'objet des réglages (valeurs par défaut si rien n'est enregistré)
 function lireReglages() {
@@ -509,7 +509,9 @@ function prochaineSectionJouee(rang, index) {
 // Plan du morceau et pastille ; `rang` : passage connu, sinon celui du tick de lecture
 function majSectionsAuRang(index, fraction, rang) {
   rangPosition = rang >= 0 ? rang : rangJoueAuTick(api.tickPosition);
-  majPositionSections(index, fraction, prochaineSectionJouee(rangPosition, index));
+  const suite = prochaineSectionJouee(rangPosition, index);
+  majPositionSections(index, fraction, suite);
+  annoncerSection(suite);
 }
 
 // Met à jour « Mesure X / Y » à chaque déplacement (lecture ou toucher sur la partition)
@@ -1575,7 +1577,10 @@ function majBandeauBoucle() {
     texte = '🔁 ' + (boucle.section ? nomAffiche(boucle.section) + ' (' + numeros + ')' : numeros);
   }
   document.getElementById('texteBoucle').textContent = texte;
-  bandeau.hidden = !texte || editionSectionsActive();
+  // Option « Boucle sur les tuiles » : la boucle posée se voit sur les tuiles, le ✕ passe dans la barre du bas
+  const surTuiles = !!boucle && optionActive('boucleSurTuiles');
+  bandeau.hidden = !texte || editionSectionsActive() || surTuiles;
+  document.getElementById('boutonBoucleBarre').hidden = !surTuiles || editionSectionsActive();
 }
 
 // Surlignage sur la partition (mesures écrites) ; rien si la fin précède le début dans l'ordre écrit
@@ -1649,6 +1654,49 @@ function initialiserRepetition() {
   document.addEventListener('pointerdown', () => {
     api.settings.player.enableSeekToClick = true;
   }, true);
+}
+
+// ---------- Options d'affichage (panneau ☰ « Affichage ») ----------
+
+const OPTIONS_AFFICHAGE = { progressionTemps: 'optionProgressionTemps', boucleSurTuiles: 'optionBoucleSurTuiles' };
+const MESURES_ANNONCE = 2; // la section suivante s'annonce 2 mesures avant
+
+// La classe sur <body> dit si l'option est active (même si le stockage est indisponible)
+function optionActive(cle) {
+  return document.body.classList.contains(cle);
+}
+
+// Option « annonce » : en-tête de la section qui arrive et texte de la barre en gras, hors boucle
+function annoncerSection(suite) {
+  const annonce = optionActive('boucleSurTuiles') && !boucle && rangPosition >= 0
+    && !!suite && !!suite.section && suite.dans <= MESURES_ANNONCE;
+  annoncerSectionStructure(annonce ? rangPosition + suite.dans : -1);
+  document.getElementById('suivantBarre').classList.toggle('annoncee', annonce);
+}
+
+// Nombre de temps de la mesure écrite `index` (numérateur), 4 si inconnu
+function tempsDeLaMesure(index) {
+  const mesure = api && api.score && api.score.masterBars[index];
+  return (mesure && mesure.timeSignatureNumerator) || 4;
+}
+
+function initialiserAffichage() {
+  const reglages = lireReglages();
+  Object.entries(OPTIONS_AFFICHAGE).forEach(([cle, id]) => {
+    const interrupteur = document.getElementById(id);
+    interrupteur.checked = reglages[cle] === true;
+    document.body.classList.toggle(cle, interrupteur.checked);
+    interrupteur.addEventListener('change', () => {
+      enregistrerReglage(cle, interrupteur.checked);
+      document.body.classList.toggle(cle, interrupteur.checked);
+      // La vue suit tout de suite
+      majTempsStructure();
+      majBandeauBoucle();
+      rafraichirPastilleSuivant();
+    });
+  });
+  document.getElementById('boutonAffichage').addEventListener('click', () => basculerPanneau('panneauAffichage'));
+  document.getElementById('boutonBoucleBarre').addEventListener('click', retirerBoucle);
 }
 
 // ---------- Zoom ----------
@@ -2206,6 +2254,7 @@ function fermerPanneaux() {
   document.getElementById('panneauMixage').hidden = true;
   document.getElementById('panneauPistes').hidden = true;
   document.getElementById('panneauRepetition').hidden = true;
+  document.getElementById('panneauAffichage').hidden = true;
 }
 
 // Ouvre le panneau demandé (et ferme l'autre) ; un second appui le referme
@@ -2343,6 +2392,7 @@ function initialiserLienStructure() {
   initialiserStructure({
     lireMesuresJouees: listeMesuresJouees,
     lireTailleTuiles: tailleTuilesChoisie,
+    lireTempsMesure: tempsDeLaMesure,
     surTailleTuiles: majBoutonsZoomBarre,
     enLecture: () => lectureEnCours,
     surChoixRang: allerAuRang,
@@ -2938,6 +2988,7 @@ function initialiserCommandes() {
   initialiserLienStructure();
   initialiserLienPlaylists();
   initialiserRepetition();
+  initialiserAffichage();
   initialiserNoteEtSauvegarde();
 }
 
